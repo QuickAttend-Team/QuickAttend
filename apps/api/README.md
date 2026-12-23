@@ -1,6 +1,6 @@
 # QuickAttend Backend API (`@quickattend/api`)
 
-Backend được tổ chức theo **kiến trúc Modular** (học hỏi từ dự án chuẩn `15-SPM-35` / ViClinic):
+Backend được tổ chức theo **kiến trúc Modular**
 
 - **Ngôn ngữ & Runtime:** TypeScript 5.7+ trên Node.js 24 LTS (chạy trực tiếp bằng `tsx`).
 - **Web Framework:** Express 5 + CORS.

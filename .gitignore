@@ -21,11 +21,20 @@ yarn-error.log*
 pnpm-debug.log*
 lerna-debug.log*
 .pnpm-store/
+package-lock.json
+yarn.lock
 
-# TypeScript & Prisma generated artifacts
+# TypeScript, Linter & Prisma generated artifacts
 *.tsbuildinfo
+.eslintcache
+.prettiercache
 src/generated/
 apps/*/src/generated/
+*.db
+*.db-journal
+*.sqlite
+*.sqlite3
+*.dump
 
 # Environment variables & Local configuration
 .env
@@ -48,12 +57,17 @@ coverage/
 # Expo & React Native
 .expo/
 .expo-shared/
+.metro-health-check*
+expo-env.d.ts
 web-build/
 *.jks
 *.p8
 *.p12
 *.mobileprovision
 *.orig.*
+*.ipa
+*.tgz
+*.tar.gz
 
 # Android
 android/.gradle/
@@ -92,12 +106,27 @@ xcuserdata/
 *.swp
 *.swo
 
-# Temporary, scratch, reference & local scripts
+# Documents, notes & assignment files (keep technical .md docs only)
+*.txt
+*.doc
+*.docx
+*.rtf
+*.odt
+*.pdf
+*.xls
+*.xlsx
+*.ppt
+*.pptx
+~$*
+behance-slides/
+
+# Temporary, scratch, backup & local scripts
 *.log
 *.tmp
 *.temp
+*.bak
+*.orig
 tmp/
 temp/
 scratch/
 scripts/
-15-SPM-35/
