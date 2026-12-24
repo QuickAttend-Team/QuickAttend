@@ -282,7 +282,7 @@ Cập nhật nội dung `.env`:
 DATABASE_URL="postgresql://quickattend:QuickAttendLocal2026@localhost:5432/quickattend?schema=public"
 JWT_SECRET="CHUOI_SECRET_1_VUA_SINH"
 OTP_HMAC_SECRET="CHUOI_SECRET_2_VUA_SINH"
-API_PORT=4000
+PORT=4000
 NODE_ENV="development"
 EXPO_PUBLIC_API_URL="http://localhost:4000/api"
 ```
@@ -311,6 +311,27 @@ pnpm db:seed
   pnpm dev:mobile
   ```
   Quét mã QR hiển thị trên terminal bằng ứng dụng **Expo Go** (Android) hoặc Camera mặc định (iOS) để mở ứng dụng.
+
+### 6.1. Triển khai Cloud Production (Render + Neon PostgreSQL) & Tài khoản Kiểm thử
+
+Hệ thống Backend được đóng gói kèm cấu hình Infrastructure-as-Code tại [render.yaml](render.yaml), triển khai độc lập khỏi môi trường máy cục bộ:
+
+- **Database Production:** Managed PostgreSQL trên **Neon** (Region: `ap-southeast-1` — Singapore).
+- **Backend API Production:** Web Service trên **Render** (Region: Singapore, Node.js 24 LTS):
+  - **Build Command:** `pnpm install --frozen-lockfile --prod=false && pnpm db:generate && pnpm build`
+  - **Start Command:** `pnpm db:migrate && pnpm start:api`
+  - **Biến môi trường bắt buộc (khai báo trên Render Dashboard, không commit lên Git):** `DATABASE_URL`, `JWT_SECRET`, `NODE_ENV=production`, `NODE_VERSION=24`.
+- **Endpoints kiểm tra vận hành:**
+  - Liveness probe: `GET <PRODUCTION_API_URL>/api/health`
+  - Database readiness probe: `GET <PRODUCTION_API_URL>/api/health/db`
+- **Production Base URL:** *(Cập nhật URL `https://<service>.onrender.com/api` ngay sau khi Render hoàn tất deploy)*
+
+#### Tài khoản kiểm thử (Seeded Demo Accounts — `pnpm db:seed`)
+
+| Vai trò | Email | Mật khẩu | Ghi chú |
+| :--- | :--- | :--- | :--- |
+| **Giảng viên (`ROLE_HOST`)** | `giangvien@hcmut.edu.vn` | `QuickAttend@2026` | Có sẵn mẫu ca học `CO3043 (H6-602)` để mở phiên 1 chạm |
+| **Sinh viên (`ROLE_GUEST`)** | `nhan.nguyen@hcmut.edu.vn` | `QuickAttend@2026` | Ràng buộc mẫu `deviceUuid: test-device-uuid-nhan-2410670` *(hoặc tự đăng ký mới trực tiếp trên app)* |
 
 ---
 

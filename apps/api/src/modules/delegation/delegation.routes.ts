@@ -1,40 +1,25 @@
-import { Router, Request, Response, NextFunction } from "express";
+import { Router, type NextFunction, type Request, type Response } from "express";
+import { USER_ROLES } from "@quickattend/contracts";
+import { requireAuth, requireRole } from "../../server/authMiddleware.js";
+import { parsePositiveIntId } from "../templates/templates.service.js";
 import {
   createDelegation,
   listReceivedDelegations,
+  listSentDelegations,
   revokeDelegation,
 } from "./delegation.service.js";
-import { verifySessionToken } from "../../server/session.js";
 
 export const delegationRouter = Router();
 
-// Helper to extract authenticated lecturer email
-function getLecturerContext(req: Request): { userId: number; email: string } {
-  const authHeader = req.headers.authorization;
-  if (authHeader?.startsWith("Bearer ")) {
-    try {
-      const payload = verifySessionToken(authHeader.substring(7));
-      return { userId: payload.userId, email: payload.email };
-    } catch {
-      // Fallback in dev/test mode
-    }
-  }
-
-  // Fallback demo context if token is omitted in demo/local dev
-  const headerEmail = req.headers["x-lecturer-email"] as string;
-  return {
-    userId: 1,
-    email: headerEmail || "lecturer@hcmut.edu.vn",
-  };
-}
+// All delegation operations require a verified Lecturer (Host) or Admin JWT
+delegationRouter.use(requireAuth, requireRole(USER_ROLES.HOST, USER_ROLES.ADMIN));
 
 /**
- * POST /api/v1/delegations - Delegate a session or template to another lecturer
+ * POST /api/v1/delegations - Delegate an active session or template to another lecturer
  */
 delegationRouter.post("/", async (req: Request, res: Response, next: NextFunction) => {
   try {
-    const { userId, email } = getLecturerContext(req);
-    const delegation = await createDelegation(userId, email, req.body);
+    const delegation = await createDelegation(req.auth!.userId, req.auth!.email, req.body);
     res.status(201).json({
       success: true,
       message: "Bàn giao quyền quản lý ca học thành công.",
@@ -46,13 +31,26 @@ delegationRouter.post("/", async (req: Request, res: Response, next: NextFunctio
 });
 
 /**
- * GET /api/v1/delegations/received - List active delegations received by lecturer
+ * GET /api/v1/delegations/received - List active delegations received by authenticated lecturer
  */
-delegationRouter.get("/received", (req: Request, res: Response, next: NextFunction) => {
+delegationRouter.get("/received", async (req: Request, res: Response, next: NextFunction) => {
   try {
-    const { email } = getLecturerContext(req);
-    const queryEmail = (req.query.email as string) || email;
-    const items = listReceivedDelegations(queryEmail);
+    const items = await listReceivedDelegations(req.auth!.email, req.auth!.userId);
+    res.json({
+      success: true,
+      data: items,
+    });
+  } catch (error) {
+    next(error);
+  }
+});
+
+/**
+ * GET /api/v1/delegations/sent - List delegations created by authenticated lecturer
+ */
+delegationRouter.get("/sent", async (req: Request, res: Response, next: NextFunction) => {
+  try {
+    const items = await listSentDelegations(req.auth!.userId);
     res.json({
       success: true,
       data: items,
@@ -65,11 +63,10 @@ delegationRouter.get("/received", (req: Request, res: Response, next: NextFuncti
 /**
  * POST /api/v1/delegations/:id/revoke - Revoke a delegation
  */
-delegationRouter.post("/:id/revoke", (req: Request, res: Response, next: NextFunction) => {
+delegationRouter.post("/:id/revoke", async (req: Request, res: Response, next: NextFunction) => {
   try {
-    const { email } = getLecturerContext(req);
-    const id = parseInt(String(req.params.id), 10);
-    const updated = revokeDelegation(email, id);
+    const id = parsePositiveIntId(req.params.id, "delegationId");
+    const updated = await revokeDelegation(req.auth!.userId, req.auth!.email, id);
     res.json({
       success: true,
       message: "Đã thu hồi quyền quản lý phiên điểm danh.",

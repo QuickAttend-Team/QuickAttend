@@ -78,8 +78,9 @@ model AttendanceTemplate {
   createdAt       DateTime @default(now()) @map("created_at")
   updatedAt       DateTime @updatedAt @map("updated_at")
 
-  host     User                @relation("HostTemplates", fields: [hostId], references: [userId], onDelete: Cascade)
-  sessions AttendanceSession[]
+  host        User                @relation("HostTemplates", fields: [hostId], references: [userId], onDelete: Cascade)
+  sessions    AttendanceSession[]
+  delegations SessionDelegation[]
 
   @@map("attendance_templates")
 }
@@ -130,7 +131,8 @@ model AttendanceRecord {
 
 model SessionDelegation {
   id             Int       @id @default(autoincrement())
-  sessionId      Int       @map("session_id")
+  sessionId      Int?      @map("session_id")
+  templateId     Int?      @map("template_id")
   senderId       Int       @map("sender_id")
   receiverEmail  String    @map("receiver_email") @db.VarChar(120)
   receiverId     Int?      @map("receiver_id")
@@ -139,9 +141,10 @@ model SessionDelegation {
   createdAt      DateTime  @default(now()) @map("created_at")
   respondedAt    DateTime? @map("responded_at")
 
-  session  AttendanceSession @relation(fields: [sessionId], references: [id], onDelete: Cascade)
-  sender   User              @relation("DelegationSender", fields: [senderId], references: [userId], onDelete: Cascade)
-  receiver User?             @relation("DelegationReceiver", fields: [receiverId], references: [userId], onDelete: SetNull)
+  session  AttendanceSession?  @relation(fields: [sessionId], references: [id], onDelete: Cascade)
+  template AttendanceTemplate? @relation(fields: [templateId], references: [id], onDelete: Cascade)
+  sender   User                @relation("DelegationSender", fields: [senderId], references: [userId], onDelete: Cascade)
+  receiver User?               @relation("DelegationReceiver", fields: [receiverId], references: [userId], onDelete: SetNull)
 
   @@map("session_delegations")
 }
