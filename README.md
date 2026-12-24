@@ -321,13 +321,10 @@ Hệ thống Backend được đóng gói kèm cấu hình Infrastructure-as-Cod
   - **Build Command:** `pnpm install --frozen-lockfile --prod=false && pnpm db:generate && pnpm build`
   - **Start Command:** `pnpm db:migrate && pnpm start:api`
   - **Biến môi trường bắt buộc (khai báo trên Render Dashboard, không commit lên Git):** `DATABASE_URL`, `JWT_SECRET`, `NODE_ENV=production`, `NODE_VERSION=24`.
-- **Endpoints kiểm tra vận hành:**
-  - Liveness probe: `GET <PRODUCTION_API_URL>/api/health`
-  - Database readiness probe: `GET <PRODUCTION_API_URL>/api/health/db`
-- **Production Base URL:** `https://quickattend-api.onrender.com/api`
-- **Endpoints kiểm tra vận hành:**
-  - Liveness probe: https://<ten-app>.onrender.com/api/health
-  - Database readiness probe: https://<ten-app>.onrender.com/api/health/db
+- **Production Base URL:** [https://quickattend-api.onrender.com/api](https://quickattend-api.onrender.com/api/health) *(dùng làm `EXPO_PUBLIC_API_URL`: `https://quickattend-api.onrender.com/api`)*
+- **Endpoints kiểm tra vận hành (bấm để mở trực tiếp):**
+  - **Liveness probe (`GET /api/health`):** [https://quickattend-api.onrender.com/api/health](https://quickattend-api.onrender.com/api/health)
+  - **Database readiness probe (`GET /api/health/db`):** [https://quickattend-api.onrender.com/api/health/db](https://quickattend-api.onrender.com/api/health/db)
 
 #### Tài khoản kiểm thử (Seeded Demo Accounts — `pnpm db:seed`)
 
