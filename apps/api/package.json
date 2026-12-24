@@ -6,7 +6,7 @@
   "scripts": {
     "dev": "tsx watch src/server.ts",
     "build": "tsc --build",
-    "start": "node dist/server.js",
+    "start": "tsx src/server.ts",
     "typecheck": "tsc --noEmit && tsc -p tests/tsconfig.json --noEmit",
     "lint": "eslint src prisma tests",
     "db:generate": "prisma generate",

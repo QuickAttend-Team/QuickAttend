@@ -46,11 +46,16 @@ jobs:
             echo "pnpm-lock.yaml not generated yet (skeleton stage). Skipping install."
           fi
 
-      - name: Run Typecheck & Unit Tests
+      - name: Generate Prisma Client, Typecheck & Unit Tests
+        env:
+          DATABASE_URL: postgresql://ci:ci@localhost:5432/quickattend?schema=public
+          NODE_ENV: test
         run: |
           if [ -f pnpm-lock.yaml ]; then
+            pnpm db:generate
             pnpm typecheck
             pnpm test
+            pnpm build
           else
             echo "Dependencies not installed yet. Skipping typecheck and unit tests."
           fi
