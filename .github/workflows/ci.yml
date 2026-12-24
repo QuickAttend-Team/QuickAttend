@@ -53,6 +53,7 @@ jobs:
         run: |
           if [ -f pnpm-lock.yaml ]; then
             pnpm db:generate
+            pnpm --filter @quickattend/api lint
             pnpm typecheck
             pnpm test
             pnpm build

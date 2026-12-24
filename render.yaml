@@ -1,0 +1,23 @@
+# ==============================================================================
+# QuickAttend Backend API - Render Blueprint (Infrastructure as Code)
+# Deploy free HTTPS Node.js Web Service connected to Neon PostgreSQL (Singapore)
+# ==============================================================================
+services:
+  - type: web
+    name: quickattend-api
+    runtime: node
+    region: singapore
+    plan: free
+    branch: main
+    healthCheckPath: /api/health
+    buildCommand: pnpm install --frozen-lockfile --prod=false && pnpm db:generate && pnpm build
+    startCommand: pnpm db:migrate && pnpm start:api
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: NODE_VERSION
+        value: "24"
+      - key: DATABASE_URL
+        sync: false
+      - key: JWT_SECRET
+        generateValue: true
