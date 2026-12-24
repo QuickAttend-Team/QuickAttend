@@ -324,7 +324,10 @@ Hệ thống Backend được đóng gói kèm cấu hình Infrastructure-as-Cod
 - **Endpoints kiểm tra vận hành:**
   - Liveness probe: `GET <PRODUCTION_API_URL>/api/health`
   - Database readiness probe: `GET <PRODUCTION_API_URL>/api/health/db`
-- **Production Base URL:** *(Cập nhật URL `https://<service>.onrender.com/api` ngay sau khi Render hoàn tất deploy)*
+- **Production Base URL:** `https://quickattend-api.onrender.com/api`
+- **Endpoints kiểm tra vận hành:**
+  - Liveness probe: https://<ten-app>.onrender.com/api/health
+  - Database readiness probe: https://<ten-app>.onrender.com/api/health/db
 
 #### Tài khoản kiểm thử (Seeded Demo Accounts — `pnpm db:seed`)
 
