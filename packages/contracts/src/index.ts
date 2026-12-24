@@ -78,6 +78,16 @@ export const createTemplateSchema = z.object({
 });
 export type CreateTemplateInput = z.infer<typeof createTemplateSchema>;
 
+export const updateTemplateSchema = z.object({
+  title: z.string().min(3, "Tên môn học/ca học tối thiểu 3 ký tự").optional(),
+  roomName: z.string().min(2, "Tên phòng học tối thiểu 2 ký tự").optional(),
+  latitude: z.number().min(-90).max(90).optional(),
+  longitude: z.number().min(-180).max(180).optional(),
+  radiusMeters: z.enum(["20", "50", "100"]).transform(Number).pipe(z.union([z.literal(20), z.literal(50), z.literal(100)])).or(z.union([z.literal(20), z.literal(50), z.literal(100)])).optional(),
+  durationMinutes: z.number().int().min(5).max(300).optional(),
+});
+export type UpdateTemplateInput = z.infer<typeof updateTemplateSchema>;
+
 export const startSessionSchema = z.object({
   templateId: z.number().int().positive().optional(),
   title: z.string().min(3).optional(),
@@ -88,6 +98,11 @@ export const startSessionSchema = z.object({
   durationMinutes: z.number().int().min(5).max(300).default(15),
 });
 export type StartSessionInput = z.infer<typeof startSessionSchema>;
+
+export const extendSessionSchema = z.object({
+  extraMinutes: z.number().int().min(1, "Thời gian gia hạn tối thiểu 1 phút").max(60, "Mỗi lần gia hạn tối đa 60 phút").default(5),
+});
+export type ExtendSessionInput = z.infer<typeof extendSessionSchema>;
 
 /**
  * Check-in & Geofence Schemas

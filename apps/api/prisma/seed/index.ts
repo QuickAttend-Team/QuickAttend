@@ -61,18 +61,28 @@ async function main() {
     },
   });
 
-  // 3. Seed Attendance Template
-  const template = await prisma.attendanceTemplate.create({
-    data: {
+  // 3. Seed Attendance Template (idempotent)
+  const existingTemplate = await prisma.attendanceTemplate.findFirst({
+    where: {
       hostId: host.userId,
       title: "Phát triển Ứng dụng Di động - CO3043",
       roomName: "H6-602",
-      latitude: 10.7725,
-      longitude: 106.6578,
-      radiusMeters: 20,
-      durationMinutes: 15,
     },
   });
+
+  const template =
+    existingTemplate ??
+    (await prisma.attendanceTemplate.create({
+      data: {
+        hostId: host.userId,
+        title: "Phát triển Ứng dụng Di động - CO3043",
+        roomName: "H6-602",
+        latitude: 10.7725,
+        longitude: 106.6578,
+        radiusMeters: 20,
+        durationMinutes: 15,
+      },
+    }));
 
   console.log("✅ Seed completed successfully!");
   console.log(`- Host: ${host.email}`);
