@@ -50,6 +50,8 @@
 
 ## 2. Bài toán, Giải pháp & Phạm vi MVP (US01–US08)
 
+Xem [báo cáo kiểm thử và giám sát Milestone 3](docs/qa/README.md), [ma trận kiểm thử Android](docs/qa/test-plan.md) và [hướng dẫn cấu hình Sentry](docs/qa/monitoring.md).
+
 ### ⚠️ Bối cảnh & Nút thắt thực tế
 1. **Thao tác thiết lập cồng kềnh:** Giảng viên tốn nhiều thời gian cấu hình ca học, phòng học và cơ chế điểm danh mỗi đầu buổi.
 2. **Bất tiện khi có biến động:** Khi đổi phòng học đột xuất hoặc có giảng viên dạy thay / trợ giảng, việc cấp quyền quản trị trên hệ thống LMS rất rủi ro, rườm rà và chậm trễ.

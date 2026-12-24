@@ -1,3 +1,4 @@
+import "../src/services/monitoring";
 import React from "react";
 import { ActivityIndicator, View } from "react-native";
 import { Stack } from "expo-router";

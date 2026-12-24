@@ -1,4 +1,5 @@
 import AsyncStorage from "@react-native-async-storage/async-storage";
+import { track } from "./monitoring";
 
 export interface OfflineAttendancePayload {
   id: string;
@@ -87,8 +88,8 @@ export async function processOfflineQueue(
   const remainingQueue: OfflineAttendancePayload[] = [];
 
   for (const item of queue) {
+    let isSuccess = false;
     try {
-      let isSuccess = false;
       if (sendRequestFn) {
         isSuccess = await sendRequestFn(item);
       } else {
@@ -96,18 +97,16 @@ export async function processOfflineQueue(
         await new Promise((resolve) => setTimeout(resolve, 600));
         isSuccess = true;
       }
-
-      if (isSuccess) {
-        syncedCount += 1;
-      } else {
-        failedCount += 1;
-        remainingQueue.push({
-          ...item,
-          retryCount: item.retryCount + 1,
-          status: "FAILED",
-        });
-      }
     } catch {
+      isSuccess = false;
+    }
+    track("offline_sync", {
+      mode: sendRequestFn ? "live" : "demo",
+      result: isSuccess ? "success" : "failed",
+    });
+    if (isSuccess) {
+      syncedCount += 1;
+    } else {
       failedCount += 1;
       remainingQueue.push({
         ...item,

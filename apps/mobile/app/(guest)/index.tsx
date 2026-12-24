@@ -11,6 +11,7 @@ import { Ionicons, MaterialCommunityIcons } from "@expo/vector-icons";
 import { useLocation } from "../../src/hooks/useLocation";
 import { useNetworkSync } from "../../src/hooks/useNetworkSync";
 import { enqueueAttendance } from "../../src/services/offlineQueue";
+import { track } from "../../src/services/monitoring";
 import { getHardwareDeviceIdentifier } from "../../src/services/deviceBinding";
 import { CustomAlertModal } from "../../src/components/CustomAlertModal";
 import { FONTS, COLORS, RADIUS } from "../../src/theme/typography";
@@ -45,7 +46,14 @@ export default function GuestAttendanceScreen() {
   );
 
   const handleOpenSheet = () => {
+    track("guest_checkin_attempted", { mode: "demo" });
     setIsSheetOpen(true);
+  };
+
+  const cancelCheckin = () => {
+    if (isVerifying) return;
+    track("guest_checkin_dropped", { mode: "demo", result: "cancelled" });
+    setIsSheetOpen(false);
   };
 
   const handleConfirmAttendance = async () => {
@@ -71,6 +79,7 @@ export default function GuestAttendanceScreen() {
         });
 
         await refreshPendingCount();
+        track("guest_checkin_queued", { mode: "demo" });
         setIsSheetOpen(false);
         setHasAttended(true);
 
@@ -84,6 +93,7 @@ export default function GuestAttendanceScreen() {
       } else {
         // Simulate normal online verification request
         await new Promise((resolve) => setTimeout(resolve, 800));
+        track("guest_checkin_completed", { mode: "demo" });
         setIsSheetOpen(false);
         setHasAttended(true);
 
@@ -96,6 +106,7 @@ export default function GuestAttendanceScreen() {
         });
       }
     } catch {
+      track("guest_checkin_dropped", { mode: "demo", result: "failed" });
       // In case of any unexpected network/server crash, save safely offline
       await enqueueAttendance({
         courseTitle: "Lập trình Mobile – IT001",
@@ -251,14 +262,23 @@ export default function GuestAttendanceScreen() {
       </View>
 
       {/* Verification Bottom Sheet Popup */}
-      <Modal visible={isSheetOpen} transparent animationType="slide">
+      <Modal visible={isSheetOpen} transparent animationType="slide" onRequestClose={cancelCheckin}>
         <View style={styles.guestHome__modalOverlay_01}>
           <View style={styles.guestHome__sheetCard_01}>
             {/* Notch Drag Indicator */}
             <View style={styles.guestHome__sheetNotch_01} />
-
-            {/* Title */}
-            <Text style={styles.guestHome__sheetTitle_01}>Xác thực lớp học</Text>
+            <View style={styles.sheetHeader}>
+              <Text style={styles.guestHome__sheetTitle_01}>Xác thực lớp học</Text>
+              <TouchableOpacity
+                accessibilityRole="button"
+                accessibilityLabel="Hủy điểm danh"
+                hitSlop={12}
+                onPress={cancelCheckin}
+                disabled={isVerifying}
+              >
+                <Ionicons name="close" size={22} color={COLORS.textMuted} />
+              </TouchableOpacity>
+            </View>
 
             {/* Course Information Box */}
             <View style={styles.guestHome__sheetCourseBox_01}>
@@ -610,11 +630,16 @@ const styles = StyleSheet.create({
     alignSelf: "center",
     marginBottom: 14,
   },
+  sheetHeader: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    marginBottom: 12,
+  },
   guestHome__sheetTitle_01: {
     fontFamily: FONTS.bold,
     fontSize: 20,
     color: COLORS.textDark,
-    marginBottom: 12,
   },
   guestHome__sheetCourseBox_01: {
     backgroundColor: "#F8FAFC",

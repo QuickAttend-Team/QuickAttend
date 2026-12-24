@@ -19,6 +19,7 @@
     "@prisma/adapter-pg": "^7.0.0",
     "@prisma/client": "^7.0.0",
     "@quickattend/contracts": "workspace:*",
+    "@sentry/node": "^10.0.0",
     "argon2": "^0.41.1",
     "cors": "^2.8.5",
     "dotenv": "^16.4.7",
