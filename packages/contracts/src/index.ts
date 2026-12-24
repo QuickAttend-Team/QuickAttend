@@ -141,3 +141,10 @@ export const sessionFeedbackSchema = z.object({
   comment: z.string().max(500).optional(),
 });
 export type SessionFeedbackInput = z.infer<typeof sessionFeedbackSchema>;
+
+export const heartbeatSchema = z.object({
+  batteryLevel: z.number().min(0).max(100).optional(),
+  networkState: z.enum(["ONLINE", "POOR", "OFFLINE"]).default("POOR"),
+  note: z.string().max(200).optional(),
+});
+export type HeartbeatInput = z.infer<typeof heartbeatSchema>;
