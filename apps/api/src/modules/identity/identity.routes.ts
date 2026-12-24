@@ -1,5 +1,6 @@
 import { Router, type NextFunction, type Request, type Response } from "express";
 import { requireAuth } from "../../server/authMiddleware.js";
+import { authRateLimiter } from "../../server/rateLimit.js";
 import {
   getCurrentUser,
   loginUser,
@@ -12,7 +13,10 @@ export const identityRouter = Router();
 /**
  * POST /api/v1/auth/register-host - Register a Lecturer (Host) with .edu/.edu.vn email
  */
-identityRouter.post("/register-host", async (req: Request, res: Response, next: NextFunction) => {
+identityRouter.post(
+  "/register-host",
+  authRateLimiter,
+  async (req: Request, res: Response, next: NextFunction) => {
   try {
     const result = await registerHost(req.body);
     res.status(201).json({
@@ -28,7 +32,10 @@ identityRouter.post("/register-host", async (req: Request, res: Response, next: 
 /**
  * POST /api/v1/auth/register-guest - Register a Student (Guest) with Hardware UUID binding
  */
-identityRouter.post("/register-guest", async (req: Request, res: Response, next: NextFunction) => {
+identityRouter.post(
+  "/register-guest",
+  authRateLimiter,
+  async (req: Request, res: Response, next: NextFunction) => {
   try {
     const result = await registerGuest(req.body);
     res.status(201).json({
@@ -44,7 +51,10 @@ identityRouter.post("/register-guest", async (req: Request, res: Response, next:
 /**
  * POST /api/v1/auth/login - Authenticate Host or Guest and issue JWT token
  */
-identityRouter.post("/login", async (req: Request, res: Response, next: NextFunction) => {
+identityRouter.post(
+  "/login",
+  authRateLimiter,
+  async (req: Request, res: Response, next: NextFunction) => {
   try {
     const result = await loginUser(req.body);
     res.json({

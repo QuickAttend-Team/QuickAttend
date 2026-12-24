@@ -7,6 +7,7 @@ import { identityRouter } from "./modules/identity/identity.routes.js";
 import { templatesRouter } from "./modules/templates/templates.routes.js";
 import { sessionsRouter } from "./modules/sessions/sessions.routes.js";
 import { delegationRouter } from "./modules/delegation/delegation.routes.js";
+import { attendanceRouter } from "./modules/attendance/attendance.routes.js";
 
 const app = express();
 
@@ -18,6 +19,7 @@ app.use("/api/v1/auth", identityRouter);
 app.use("/api/v1/templates", templatesRouter);
 app.use("/api/v1/sessions", sessionsRouter);
 app.use("/api/v1/delegations", delegationRouter);
+app.use("/api/v1/attendance", attendanceRouter);
 
 // Healthcheck
 app.get("/api/health", (_req: Request, res: Response) => {

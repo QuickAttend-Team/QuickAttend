@@ -1,4 +1,5 @@
 import {
+  DELEGATION_STATUS,
   SESSION_STATUS,
   USER_ROLES,
   extendSessionSchema,
@@ -8,6 +9,11 @@ import { MAX_SESSION_DURATION_MINUTES } from "../../config/business.js";
 import { DomainError } from "../../lib/errors.js";
 import { db } from "../../server/db.js";
 import type { SessionPayload } from "../../server/session.js";
+import {
+  clearSessionHeartbeats,
+  getSessionHeartbeats,
+  type SessionHeartbeatAlert,
+} from "../attendance/attendance.service.js";
 import {
   canManageSession,
   computeRemainingSeconds,
@@ -158,7 +164,12 @@ async function generateUniqueActiveSessionCode(): Promise<string> {
  * US04: Start a new attendance session in 1 tap (from a saved template or ad-hoc fields).
  * Rejects with 409 ACTIVE_SESSION_CONFLICT if the Host already has an active session.
  */
-export async function startSession(hostId: number, input: unknown): Promise<SessionDTO> {
+export async function startSession(
+  actor: Pick<SessionPayload, "userId" | "email">,
+  input: unknown
+): Promise<SessionDTO> {
+  const hostId = actor.userId;
+  const actorEmail = actor.email.trim().toLowerCase();
   const rawInput =
     input && typeof input === "object" ? (input as Record<string, unknown>) : {};
   const parsed = startSessionSchema.parse(input);
@@ -186,6 +197,7 @@ export async function startSession(hostId: number, input: unknown): Promise<Sess
     );
   }
 
+  let sessionOwnerHostId = hostId;
   let title = parsed.title?.trim();
   let roomName = parsed.roomName?.trim();
   let latitude = parsed.latitude;
@@ -202,12 +214,27 @@ export async function startSession(hostId: number, input: unknown): Promise<Sess
     if (!template) {
       throw new DomainError("NOT_FOUND", "Không tìm thấy mẫu điểm danh được chọn.", 404);
     }
+
     if (template.hostId !== hostId) {
-      throw new DomainError(
-        "FORBIDDEN",
-        "Bạn không có quyền mở phiên từ mẫu điểm danh này.",
-        403
-      );
+      // Allow starting the session if the lecturer holds an active, unexpired template delegation (US05)
+      const validDelegation = await db.sessionDelegation.findFirst({
+        where: {
+          templateId: template.id,
+          status: DELEGATION_STATUS.ACCEPTED,
+          delegatedUntil: { gt: new Date() },
+          OR: [{ receiverId: hostId }, { receiverEmail: actorEmail }],
+        },
+        select: { id: true },
+      });
+
+      if (!validDelegation) {
+        throw new DomainError(
+          "FORBIDDEN",
+          "Bạn không có quyền mở phiên từ mẫu điểm danh này.",
+          403
+        );
+      }
+      sessionOwnerHostId = template.hostId;
     }
 
     templateId = template.id;
@@ -237,7 +264,7 @@ export async function startSession(hostId: number, input: unknown): Promise<Sess
   const created = await db.attendanceSession.create({
     data: {
       templateId,
-      hostId,
+      hostId: sessionOwnerHostId,
       activeHostId: hostId,
       sessionCode,
       title,
@@ -327,6 +354,7 @@ export async function getSessionAttendances(
   session: SessionDTO;
   summary: AttendanceSummary;
   attendances: AttendanceRecordDTO[];
+  heartbeats: SessionHeartbeatAlert[];
 }> {
   const now = new Date();
   let session = await db.attendanceSession.findUnique({
@@ -383,6 +411,7 @@ export async function getSessionAttendances(
     session: serializeSession(session, now),
     summary: summarizeAttendanceRecords(session.attendances),
     attendances,
+    heartbeats: getSessionHeartbeats(session.id),
   };
 }
 
@@ -467,6 +496,8 @@ export async function closeSession(
       endedAt: now,
     },
   });
+
+  clearSessionHeartbeats(session.id);
 
   return {
     session: serializeSession(updated, now),

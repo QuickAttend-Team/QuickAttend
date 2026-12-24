@@ -16,6 +16,7 @@ export type DomainErrorCode =
   | "ALREADY_CHECKED_IN"
   | "DELEGATION_EXPIRED"
   | "DELEGATION_NOT_ALLOWED"
+  | "TOO_MANY_REQUESTS"
   | "INTERNAL_SERVER_ERROR";
 
 export class DomainError extends Error {
