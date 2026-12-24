@@ -1,5 +1,3 @@
-import { DomainError } from "./errors.js";
-
 /**
  * Earth radius in meters (WGS84 spherical approximation)
  */
@@ -58,7 +56,7 @@ export function isInsideGeofence(
   const rawDistance = calculateHaversineDistance(userLat, userLon, targetLat, targetLon);
   const distanceMeters = Math.round(rawDistance * 10) / 10;
   return {
-    isInside: distanceMeters <= radiusMeters,
+    isInside: rawDistance <= radiusMeters,
     distanceMeters,
   };
 }

@@ -3,6 +3,7 @@ packages:
   - 'packages/*'
 
 allowBuilds:
+  '@sentry/cli': false
   '@prisma/engines': true
   argon2: true
   esbuild: true

@@ -1,6 +1,7 @@
 import express, { type NextFunction, type Request, type Response } from "express";
 import cors from "cors";
 import { ZodError } from "zod";
+import { monitorRequest } from "./lib/monitoring.js";
 import { env } from "./config/env.js";
 import { DomainError } from "./lib/errors.js";
 import { identityRouter } from "./modules/identity/identity.routes.js";
@@ -10,6 +11,7 @@ import { delegationRouter } from "./modules/delegation/delegation.routes.js";
 
 const app = express();
 
+app.use(monitorRequest);
 app.use(cors());
 app.use(express.json());
 
@@ -40,7 +42,13 @@ app.use((_req: Request, res: Response) => {
 
 // Global Error Handler
 app.use((err: unknown, _req: Request, res: Response, _next: NextFunction) => {
+  if (err instanceof SyntaxError && "status" in err && err.status === 400) {
+    res.status(400).json({ error: { code: "VALIDATION_ERROR", message: "Dữ liệu không hợp lệ." } });
+    return;
+  }
   if (err instanceof DomainError) {
+    if (err.code === "OUTSIDE_GEOFENCE") res.locals.monitoringResult = "outside";
+    if (err.code === "MOCK_LOCATION_DETECTED") res.locals.monitoringResult = "mocked";
     res.status(err.statusCode).json({
       error: {
         code: err.code,

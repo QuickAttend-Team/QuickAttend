@@ -22,7 +22,7 @@ export interface ExistingBindingCheck {
  *    Ensures a single physical device cannot be bound to multiple student accounts.
  */
 export function verifyDeviceIntegrityAndBinding(input: DeviceBindingVerificationInput): void {
-  const { userId, incomingDeviceUuid, boundDeviceUuid, isEmulatorOrRooted } = input;
+  const { incomingDeviceUuid, boundDeviceUuid, isEmulatorOrRooted } = input;
 
   // 1. Device Integrity Check
   if (isEmulatorOrRooted) {

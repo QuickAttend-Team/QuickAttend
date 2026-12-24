@@ -1,4 +1,5 @@
 import { apiRequest } from "./apiClient";
+import { track } from "./monitoring";
 import { EDU_EMAIL_REGEX } from "@quickattend/contracts";
 
 export interface DelegateParams {
@@ -50,8 +51,10 @@ export const delegationService = {
         token
       );
 
+      if (response.success) track("delegation_created", { mode: "live" });
       return response.data;
     } catch (networkError) {
+      track("delegation_fallback", { mode: "demo", result: "failed" });
       console.warn("[delegationService] API error, falling back to optimistic offline response:", networkError);
       // Fallback for offline demo or simulated mode
       return {

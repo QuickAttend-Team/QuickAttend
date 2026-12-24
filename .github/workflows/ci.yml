@@ -15,15 +15,13 @@ jobs:
       - name: Checkout Repository
         uses: actions/checkout@v4
 
-      - name: Setup pnpm
-        uses: pnpm/action-setup@v4
-        with:
-          version: 12.18.0
-
       - name: Setup Node.js Environment
         uses: actions/setup-node@v4
         with:
           node-version: 24
+
+      - name: Setup pnpm
+        uses: pnpm/action-setup@v4
 
       - name: Verify Project Structure
         run: |
@@ -38,24 +36,32 @@ jobs:
           test -f packages/contracts/package.json || (echo "packages/contracts/package.json missing" && exit 1)
           echo "Monorepo structure verified successfully."
 
-      - name: Install Dependencies (when lockfile exists)
-        run: |
-          if [ -f pnpm-lock.yaml ]; then
-            pnpm install --frozen-lockfile
-          else
-            echo "pnpm-lock.yaml not generated yet (skeleton stage). Skipping install."
-          fi
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
 
-      - name: Generate Prisma Client, Typecheck & Unit Tests
+      - name: Generate Prisma types
         env:
-          DATABASE_URL: postgresql://ci:ci@localhost:5432/quickattend?schema=public
+          DATABASE_URL: postgresql://localhost/quickattend_ci
+        run: pnpm db:generate
+
+      - name: Typecheck
+        run: pnpm typecheck
+
+      - name: Run unit and HTTP tests
+        env:
           NODE_ENV: test
+        shell: bash
         run: |
-          if [ -f pnpm-lock.yaml ]; then
-            pnpm db:generate
-            pnpm typecheck
-            pnpm test
-            pnpm build
-          else
-            echo "Dependencies not installed yet. Skipping typecheck and unit tests."
-          fi
+          set -o pipefail
+          pnpm test 2>&1 | tee test-results.log
+
+      - name: Save test evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: qa-test-results
+          path: test-results.log
+          if-no-files-found: ignore
+
+      - name: Build contracts and API
+        run: pnpm build

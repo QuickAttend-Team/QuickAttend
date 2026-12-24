@@ -12,6 +12,7 @@ import { Ionicons, MaterialCommunityIcons } from "@expo/vector-icons";
 import { useTemplateStore, TemplateItem } from "../../src/stores/templateStore";
 import { DelegationModal } from "../../src/components/DelegationModal";
 import { delegationService } from "../../src/services/delegationService";
+import { track } from "../../src/services/monitoring";
 import { FONTS, COLORS, RADIUS } from "../../src/theme/typography";
 
 export default function HostDashboardScreen() {
@@ -33,6 +34,7 @@ export default function HostDashboardScreen() {
         duration: template.durationMinutes.toString(),
       },
     });
+    track("host_session_started", { mode: "demo" });
   };
 
   const handleOpenDelegation = (template: TemplateItem) => {

@@ -1,5 +1,6 @@
 import { useState, useCallback } from "react";
 import * as Location from "expo-location";
+import { track } from "../services/monitoring";
 
 export interface LocationCoordinates {
   latitude: number;
@@ -21,6 +22,7 @@ export function useLocation() {
     try {
       const { status } = await Location.requestForegroundPermissionsAsync();
       if (status !== "granted") {
+        track("gps_result", { result: "denied" });
         const msg = "Ứng dụng cần quyền vị trí để xác thực phạm vi phòng học.";
         setError(msg);
         setLoading(false);
@@ -55,6 +57,7 @@ export function useLocation() {
       };
 
       setCoords(result);
+      track("gps_result", { result: isMocked ? "mocked" : "success" });
       setLoading(false);
 
       if (isMocked) {
@@ -63,6 +66,7 @@ export function useLocation() {
 
       return result;
     } catch (err) {
+      track("gps_result", { result: "gps_error" });
       const msg = err instanceof Error ? err.message : "Không lấy được vị trí GPS";
       setError(msg);
       setLoading(false);
