@@ -1,0 +1,115 @@
+name: Build & Release Android APK
+
+on:
+  workflow_dispatch:
+    inputs:
+      release_tag:
+        description: "Git tag / Release version (e.g. v1.0.1)"
+        required: true
+        default: "v1.0.1"
+        type: string
+      publish_release:
+        description: "Automatically publish/update GitHub Release with APK"
+        required: true
+        default: true
+        type: boolean
+  push:
+    tags:
+      - "v*"
+
+permissions:
+  contents: write
+
+jobs:
+  build-android-apk:
+    name: Build Standalone Android APK (API 33+)
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout Repository
+        uses: actions/checkout@v4
+
+      - name: Setup Java 17 (Temurin)
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 24
+
+      - name: Setup pnpm
+        uses: pnpm/action-setup@v4
+
+      - name: Install Monorepo Dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Build Shared Contracts
+        run: pnpm --filter @quickattend/contracts build
+
+      - name: Prebuild Android Native Project (Expo SDK 52)
+        working-directory: apps/mobile
+        env:
+          EXPO_PUBLIC_API_URL: https://quickattend-api.onrender.com/api
+        run: npx expo prebuild --platform android --clean --no-install
+
+      - name: Assemble Standalone Release APK
+        working-directory: apps/mobile/android
+        env:
+          EXPO_PUBLIC_API_URL: https://quickattend-api.onrender.com/api
+          SENTRY_DISABLE_AUTO_UPLOAD: "true"
+          NODE_ENV: production
+        run: |
+          chmod +x gradlew
+          ./gradlew assembleRelease --no-daemon
+
+      - name: Prepare APK Asset
+        id: apk
+        shell: bash
+        run: |
+          if [[ "${{ github.event_name }}" == "push" ]]; then
+            TAG="${GITHUB_REF_NAME}"
+          else
+            TAG="${{ inputs.release_tag }}"
+          fi
+          APK_SRC="apps/mobile/android/app/build/outputs/apk/release/app-release.apk"
+          test -f "$APK_SRC" || (echo "APK not found at $APK_SRC" && exit 1)
+          APK_NAME="QuickAttend-${TAG}.apk"
+          cp "$APK_SRC" "$APK_NAME"
+          ls -lh "$APK_NAME"
+          echo "tag=${TAG}" >> "$GITHUB_OUTPUT"
+          echo "file=${APK_NAME}" >> "$GITHUB_OUTPUT"
+
+      - name: Upload APK Workflow Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: QuickAttend-Android-APK-${{ steps.apk.outputs.tag }}
+          path: ${{ steps.apk.outputs.file }}
+          retention-days: 30
+
+      - name: Publish Public GitHub Release
+        if: github.event_name == 'push' || inputs.publish_release == true
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        shell: bash
+        run: |
+          TAG="${{ steps.apk.outputs.tag }}"
+          FILE="${{ steps.apk.outputs.file }}"
+          NOTES="## QuickAttend ${TAG} (Android 13 / API 33+)
+          - Standalone Android APK (không cần Expo Go).
+          - Kết nối trực tiếp Backend Production HTTPS: \`https://quickattend-api.onrender.com/api\`.
+          - Hỗ trợ đầy đủ luồng Giảng viên (Host) & Sinh viên (Guest): mở phiên 1-chạm, GPS Geofence (20m/50m/100m), khóa Hardware UUID, quét QR Camera, Offline Queue tự đồng bộ và khôi phục phiên sau buộc dừng.
+
+          ### Tài khoản kiểm thử (Seeded Demo Accounts)
+          - **Giảng viên (Host):** \`giangvien@hcmut.edu.vn\` / \`QuickAttend@2026\`
+          - **Sinh viên (Guest):** \`nhan.nguyen@hcmut.edu.vn\` / \`QuickAttend@2026\`"
+
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release upload "$TAG" "$FILE" --clobber
+          else
+            gh release create "$TAG" "$FILE" \
+              --title "QuickAttend ${TAG} (Android 13 / API 33)" \
+              --notes "$NOTES"
+          fi
