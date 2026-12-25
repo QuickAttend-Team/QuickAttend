@@ -5,17 +5,28 @@
     "version": "1.0.1",
     "orientation": "portrait",
     "scheme": "quickattend",
+    "icon": "./assets/icon.png",
     "userInterfaceStyle": "light",
     "newArchEnabled": true,
     "splash": {
+      "image": "./assets/splash-icon.png",
       "resizeMode": "contain",
       "backgroundColor": "#ffffff"
     },
     "ios": {
-      "supportsTablet": true
+      "supportsTablet": true,
+      "bundleIdentifier": "com.quickattend.app"
     },
     "android": {
+      "package": "com.quickattend.app",
+      "versionCode": 2,
+      "permissions": [
+        "ACCESS_FINE_LOCATION",
+        "ACCESS_COARSE_LOCATION",
+        "CAMERA"
+      ],
       "adaptiveIcon": {
+        "foregroundImage": "./assets/adaptive-icon.png",
         "backgroundColor": "#ffffff"
       }
     },
@@ -24,7 +35,23 @@
       "output": "static"
     },
     "plugins": [
-      "expo-router"
-    ]
+      "expo-router",
+      [
+        "expo-location",
+        {
+          "locationWhenInUsePermission": "QuickAttend cần quyền vị trí GPS để xác thực phạm vi phòng học."
+        }
+      ],
+      [
+        "expo-camera",
+        {
+          "cameraPermission": "QuickAttend cần quyền Camera để quét mã QR phiên điểm danh."
+        }
+      ],
+      "expo-secure-store"
+    ],
+    "extra": {
+      "apiUrl": "https://quickattend-api.onrender.com/api"
+    }
   }
 }

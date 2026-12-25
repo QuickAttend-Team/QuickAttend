@@ -32,6 +32,7 @@ import {
   type RemoteTemplateDTO,
   type SessionDTO,
 } from "../../src/services/realtimeApi";
+import { flushPendingCloseSession } from "../../src/services/pendingSessionClose";
 import { track } from "../../src/services/monitoring";
 import { FONTS, COLORS, RADIUS } from "../../src/theme/typography";
 
@@ -95,6 +96,7 @@ export default function HostDashboardScreen() {
       }
 
       try {
+        await flushPendingCloseSession(token);
         const [tpls, activeRes, received, sent] = await Promise.all([
           templatesApi.list(token),
           sessionsApi.getActiveForHost(token),

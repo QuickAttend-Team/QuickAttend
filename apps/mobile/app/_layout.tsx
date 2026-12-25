@@ -45,6 +45,7 @@ export default function RootLayout() {
         <Stack.Screen name="(host)/create-template" options={{ headerShown: false }} />
         <Stack.Screen name="(host)/session" options={{ headerShown: false }} />
         <Stack.Screen name="(guest)/index" options={{ headerShown: false }} />
+        <Stack.Screen name="(guest)/scan" options={{ headerShown: false }} />
       </Stack>
     </>
   );
