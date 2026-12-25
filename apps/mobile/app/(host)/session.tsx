@@ -1,4 +1,4 @@
-import React, { useState } from "react";
+import React, { useState, useEffect, useCallback, useRef } from "react";
 import {
   View,
   Text,
@@ -7,131 +7,395 @@ import {
   ScrollView,
   Modal,
   FlatList,
+  RefreshControl,
+  ActivityIndicator,
+  AppState,
+  type AppStateStatus,
 } from "react-native";
 import { useRouter, useLocalSearchParams } from "expo-router";
 import { Ionicons, MaterialCommunityIcons, MaterialIcons } from "@expo/vector-icons";
-import { useCountdown } from "../../src/hooks/useCountdown";
+import { useRealtimeCountdown } from "../../src/hooks/useRealtimeCountdown";
+import { useRealtimeNetworkSync } from "../../src/hooks/useRealtimeNetworkSync";
 import { DelegationModal } from "../../src/components/DelegationModal";
 import { CustomAlertModal } from "../../src/components/CustomAlertModal";
+import {
+  OfflineBanner,
+  LoadingStateView,
+  EmptyStateView,
+  ErrorStateView,
+} from "../../src/components/AppStateViews";
 import { delegationService } from "../../src/services/delegationService";
+import {
+  ApiClientError,
+  sessionsApi,
+  type AttendanceRecordDTO,
+  type AttendanceSummaryDTO,
+  type SessionDTO,
+  type SessionHeartbeatAlertDTO,
+} from "../../src/services/realtimeApi";
+import { useSessionStore } from "../../src/stores/sessionStore";
 import { FONTS, COLORS, RADIUS } from "../../src/theme/typography";
 
-interface StudentFeedItem {
-  id: string;
-  name: string;
-  studentId: string;
-  verificationBadge: string;
-  timestamp: string;
-  avatarLetter: string;
-  avatarColor: string;
+type StatusFilter = "ALL" | "VALID" | "FLAGGED" | "REJECTED";
+
+function formatSessionCode(code?: string): string {
+  if (!code) return "---  ---";
+  const clean = code.replace(/\s+/g, "");
+  if (clean.length === 6) {
+    return `${clean.slice(0, 3)}  ${clean.slice(3)}`;
+  }
+  return clean;
 }
 
-const RECENT_STUDENTS: StudentFeedItem[] = [
-  {
-    id: "1",
-    name: "Nguyễn Thành Long",
-    studentId: "21120084",
-    verificationBadge: "GPS Verified",
-    timestamp: "07:44",
-    avatarLetter: "L",
-    avatarColor: "#0284C7",
-  },
-  {
-    id: "2",
-    name: "Lê Thị Hoàng Yến",
-    studentId: "21120412",
-    verificationBadge: "Biometric OK",
-    timestamp: "07:43",
-    avatarLetter: "Y",
-    avatarColor: "#7C3AED",
-  },
-  {
-    id: "3",
-    name: "Phạm Quốc Huy",
-    studentId: "21120199",
-    verificationBadge: "GPS Verified",
-    timestamp: "07:41",
-    avatarLetter: "H",
-    avatarColor: "#059669",
-  },
-];
+function formatTimeShort(iso?: string | null): string {
+  if (!iso) return "--:--";
+  const date = new Date(iso);
+  if (Number.isNaN(date.getTime())) return "--:--";
+  return date.toLocaleTimeString("vi-VN", {
+    hour: "2-digit",
+    minute: "2-digit",
+    second: "2-digit",
+  });
+}
 
-const ABSENT_STUDENTS = [
-  { id: "101", name: "Trần Anh Tuấn", studentId: "21120002" },
-  { id: "102", name: "Ngô Gia Bảo", studentId: "21120015" },
-  { id: "103", name: "Võ Minh Trí", studentId: "21120044" },
-  { id: "104", name: "Đỗ Ngọc Ánh", studentId: "21120078" },
-  { id: "105", name: "Bùi Thị Mai", studentId: "21120092" },
-  { id: "106", name: "Đinh Quang Hải", studentId: "21120105" },
-  { id: "107", name: "Hoàng Văn Nam", studentId: "21120120" },
-  { id: "108", name: "Dương Quốc Cường", studentId: "21120133" },
-  { id: "109", name: "Lý Gia Hân", studentId: "21120150" },
-  { id: "110", name: "Vũ Đình Trọng", studentId: "21120177" },
-  { id: "111", name: "Phan Tấn Đạt", studentId: "21120188" },
-  { id: "112", name: "Hồ Bảo Châu", studentId: "21120201" },
-  { id: "113", name: "Cao Thùy Linh", studentId: "21120215" },
-  { id: "114", name: "Lương Gia Kiệt", studentId: "21120230" },
-  { id: "115", name: "Mai Thanh Trúc", studentId: "21120245" },
-  { id: "116", name: "Chu Văn An", studentId: "21120260" },
-  { id: "117", name: "Tạ Minh Châu", studentId: "21120275" },
-];
+function formatTimeRange(startedAt?: string, endsAt?: string): string {
+  if (!startedAt || !endsAt) return "Đang đồng bộ thời gian phiên";
+  const s = new Date(startedAt);
+  const e = new Date(endsAt);
+  if (Number.isNaN(s.getTime()) || Number.isNaN(e.getTime())) return "";
+  const fmt = (d: Date) =>
+    d.toLocaleTimeString("vi-VN", { hour: "2-digit", minute: "2-digit" });
+  return `Mở phiên: ${fmt(s)} — ${fmt(e)}`;
+}
+
+function getAvatarInitial(name: string): string {
+  const parts = name.trim().split(/\s+/).filter(Boolean);
+  if (parts.length === 0) return "?";
+  return parts[parts.length - 1][0]?.toUpperCase() || "?";
+}
+
+function getStatusBadgeConfig(status: string) {
+  switch (status) {
+    case "VALID":
+      return {
+        label: "Hợp lệ",
+        bg: "#DCFCE7",
+        text: "#15803D",
+        dot: "#10B981",
+        avatarBg: "#059669",
+      };
+    case "FLAGGED":
+      return {
+        label: "Cảnh báo",
+        bg: "#FFEDD5",
+        text: "#C2410C",
+        dot: "#F97316",
+        avatarBg: "#EA580C",
+      };
+    case "REJECTED":
+      return {
+        label: "Từ chối",
+        bg: "#FEE2E2",
+        text: "#DC2626",
+        dot: "#EF4444",
+        avatarBg: "#DC2626",
+      };
+    default:
+      return {
+        label: status,
+        bg: "#F1F5F9",
+        text: "#475569",
+        dot: "#64748B",
+        avatarBg: "#475569",
+      };
+  }
+}
 
 export default function ActiveSessionScreen() {
   const router = useRouter();
   const params = useLocalSearchParams<{
+    sessionId?: string;
     title?: string;
     roomName?: string;
     duration?: string;
   }>();
 
-  const title = params.title || "Lập trình Mobile – IT001";
-  const roomName = params.roomName || "Phòng A201 (Cơ sở 1)";
-  const initialDuration = params.duration ? parseInt(params.duration, 10) : 10;
+  const token = useSessionStore((state) => state.token);
+  const storeActiveSessionId = useSessionStore((state) => state.activeSessionId);
+  const setActiveSession = useSessionStore((state) => state.setActiveSession);
+  const { isOnline } = useRealtimeNetworkSync(null);
+
+  const parsedParamId = params.sessionId ? Number(params.sessionId) : null;
+  const initialSessionId =
+    parsedParamId && Number.isInteger(parsedParamId) && parsedParamId > 0
+      ? parsedParamId
+      : storeActiveSessionId;
+
+  const [sessionId, setSessionId] = useState<number | null>(initialSessionId);
+  const [session, setSession] = useState<SessionDTO | null>(null);
+  const [summary, setSummary] = useState<AttendanceSummaryDTO>({
+    totalRecords: 0,
+    validCount: 0,
+    flaggedCount: 0,
+    rejectedCount: 0,
+  });
+  const [attendances, setAttendances] = useState<AttendanceRecordDTO[]>([]);
+  const [heartbeats, setHeartbeats] = useState<SessionHeartbeatAlertDTO[]>([]);
+  const [statusFilter, setStatusFilter] = useState<StatusFilter>("ALL");
+
+  const [isInitialLoading, setIsInitialLoading] = useState(true);
+  const [isRefreshing, setIsRefreshing] = useState(false);
+  const [loadError, setLoadError] = useState<string | null>(null);
+  const [lastSyncedAt, setLastSyncedAt] = useState<string | null>(null);
+
+  const [isExtending, setIsExtending] = useState(false);
+  const [isClosing, setIsClosing] = useState(false);
+  const [copiedCode, setCopiedCode] = useState(false);
 
   const [isDelegationOpen, setIsDelegationOpen] = useState(false);
   const [isQrModalOpen, setIsQrModalOpen] = useState(false);
-  const [isAbsentModalOpen, setIsAbsentModalOpen] = useState(false);
+  const [isFullListModalOpen, setIsFullListModalOpen] = useState(false);
   const [isEndConfirmOpen, setIsEndConfirmOpen] = useState(false);
   const [isTimeUpOpen, setIsTimeUpOpen] = useState(false);
-  const [delegateAlertMsg, setDelegateAlertMsg] = useState<string | null>(null);
-  const [extraMinutes, setExtraMinutes] = useState(0);
-
-  const { formatted: timerFormatted } = useCountdown(initialDuration + extraMinutes, () => {
-    setIsTimeUpOpen(true);
+  const [alertModal, setAlertModal] = useState<{
+    visible: boolean;
+    title: string;
+    message: string;
+    type: "success" | "warning" | "danger" | "info";
+  }>({
+    visible: false,
+    title: "",
+    message: "",
+    type: "info",
   });
 
-  const handleCopyCode = () => {
-    // Copy code without intrusive alert
+  const isAppForegroundRef = useRef(true);
+
+  const fetchSessionSnapshot = useCallback(
+    async (options: { silent?: boolean; refreshing?: boolean } = {}) => {
+      if (!token) {
+        setIsInitialLoading(false);
+        setIsRefreshing(false);
+        setLoadError("Vui lòng đăng nhập tài khoản Giảng viên để theo dõi dữ liệu phiên thời gian thực.");
+        return;
+      }
+
+      if (!options.silent && !options.refreshing) {
+        setIsInitialLoading(true);
+      }
+      if (options.refreshing) {
+        setIsRefreshing(true);
+      }
+
+      try {
+        let targetId = sessionId;
+
+        // Auto-discover active session if navigated without sessionId
+        if (!targetId) {
+          const activeResult = await sessionsApi.getActiveForHost(token);
+          if (activeResult.activeSession) {
+            targetId = activeResult.activeSession.id;
+            setSessionId(targetId);
+            setActiveSession(targetId);
+          } else {
+            setSession(null);
+            setAttendances([]);
+            setHeartbeats([]);
+            setLoadError(null);
+            setIsInitialLoading(false);
+            setIsRefreshing(false);
+            return;
+          }
+        }
+
+        const data = await sessionsApi.getAttendances(token, targetId);
+        setSession(data.session);
+        setSummary(data.summary);
+        setAttendances(data.attendances);
+        setHeartbeats(data.heartbeats);
+        setLoadError(null);
+        setLastSyncedAt(
+          new Date().toLocaleTimeString("vi-VN", {
+            hour: "2-digit",
+            minute: "2-digit",
+            second: "2-digit",
+          })
+        );
+
+        if (data.session.status === "ACTIVE") {
+          setActiveSession(data.session.id);
+        } else {
+          setActiveSession(null);
+        }
+      } catch (err) {
+        const message =
+          err instanceof ApiClientError
+            ? err.message
+            : "Không thể đồng bộ dữ liệu phiên điểm danh từ máy chủ.";
+        // Keep previously loaded data visible when offline or transient error during polling
+        if (!options.silent || !session) {
+          setLoadError(message);
+        }
+      } finally {
+        setIsInitialLoading(false);
+        setIsRefreshing(false);
+      }
+    },
+    [session, sessionId, setActiveSession, token]
+  );
+
+  // Initial fetch
+  useEffect(() => {
+    void fetchSessionSnapshot();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [token, sessionId]);
+
+  // Track AppState so polling pauses in background and fires immediately on resume
+  useEffect(() => {
+    const subscription = AppState.addEventListener("change", (nextState: AppStateStatus) => {
+      const active = nextState === "active";
+      isAppForegroundRef.current = active;
+      if (active && token && sessionId) {
+        void fetchSessionSnapshot({ silent: true });
+      }
+    });
+    return () => subscription.remove();
+  }, [fetchSessionSnapshot, sessionId, token]);
+
+  // Realtime polling every 4 seconds while session is ACTIVE and online
+  useEffect(() => {
+    if (!token || !sessionId || session?.status === "CLOSED") {
+      return;
+    }
+
+    const timer = setInterval(() => {
+      if (isAppForegroundRef.current && isOnline) {
+        void fetchSessionSnapshot({ silent: true });
+      }
+    }, 4000);
+
+    return () => clearInterval(timer);
+  }, [fetchSessionSnapshot, isOnline, session?.status, sessionId, token]);
+
+  const initialDuration = params.duration ? parseInt(params.duration, 10) : 15;
+  const isSessionActive = session ? session.status === "ACTIVE" : true;
+
+  const { formatted: timerFormatted } = useRealtimeCountdown({
+    endsAt: session?.endsAt,
+    initialMinutes: Number.isFinite(initialDuration) ? initialDuration : 15,
+    active: Boolean(session && isSessionActive),
+    onExpire: () => {
+      setIsTimeUpOpen(true);
+      void fetchSessionSnapshot({ silent: true });
+    },
+  });
+
+  const handleCopyCode = async () => {
+    const rawCode = session?.sessionCode;
+    if (!rawCode) return;
+
+    try {
+      const globalNav = (globalThis as { navigator?: { clipboard?: { writeText?: (v: string) => Promise<void> } } }).navigator;
+      if (globalNav?.clipboard?.writeText) {
+        await globalNav.clipboard.writeText(rawCode);
+      }
+    } catch {
+      // Clipboard API unavailable in some runtimes
+    }
+
+    setCopiedCode(true);
+    setTimeout(() => setCopiedCode(false), 1800);
   };
 
-  const handleAddFiveMinutes = () => {
-    setExtraMinutes((prev) => prev + 5);
+  const handleAddFiveMinutes = async () => {
+    if (!token || !session) return;
+    setIsExtending(true);
+    try {
+      const updated = await sessionsApi.extend(token, session.id, 5);
+      setSession(updated);
+      setAlertModal({
+        visible: true,
+        title: "Đã gia hạn +5 phút",
+        message: `Thời lượng phiên "${updated.title}" hiện là ${updated.durationMinutes} phút.`,
+        type: "success",
+      });
+    } catch (err) {
+      setAlertModal({
+        visible: true,
+        title: "Không thể gia hạn",
+        message: err instanceof Error ? err.message : "Vui lòng thử lại sau.",
+        type: "warning",
+      });
+    } finally {
+      setIsExtending(false);
+    }
   };
 
-  const handleEndSession = () => {
-    setIsEndConfirmOpen(true);
-  };
-
-  const handleConfirmEndSession = () => {
+  const handleConfirmEndSession = async () => {
     setIsEndConfirmOpen(false);
-    router.replace("/(host)");
+    if (!token || !session) {
+      setActiveSession(null);
+      router.replace("/(host)");
+      return;
+    }
+
+    setIsClosing(true);
+    try {
+      await sessionsApi.close(token, session.id);
+      setActiveSession(null);
+      router.replace("/(host)");
+    } catch (err) {
+      setAlertModal({
+        visible: true,
+        title: "Không thể đóng phiên",
+        message: err instanceof Error ? err.message : "Vui lòng thử lại sau.",
+        type: "danger",
+      });
+    } finally {
+      setIsClosing(false);
+    }
   };
 
   const handleDelegateConfirm = async (email: string, hours: number) => {
+    if (!session) return;
     try {
-      const response = await delegationService.delegate({
-        sessionId: 101,
-        receiverEmail: email,
-        durationHours: hours,
-      });
-      setDelegateAlertMsg(
-        `Đã bàn giao quyền quản lý phiên điểm danh này cho giảng viên ${response.receiverEmail} trong ${hours} giờ.`
+      const response = await delegationService.delegate(
+        {
+          sessionId: session.id,
+          receiverEmail: email,
+          durationHours: hours,
+        },
+        token ?? undefined
       );
+      setAlertModal({
+        visible: true,
+        title: "Ủy quyền thành công",
+        message: `Đã bàn giao quyền quản lý phiên điểm danh này cho giảng viên ${response.receiverEmail} trong ${hours} giờ.`,
+        type: "success",
+      });
     } catch (err) {
-      const msg = err instanceof Error ? err.message : "Có lỗi khi kết nối ủy quyền";
-      setDelegateAlertMsg(msg);
+      setAlertModal({
+        visible: true,
+        title: "Ủy quyền thất bại",
+        message: err instanceof Error ? err.message : "Có lỗi khi kết nối ủy quyền",
+        type: "danger",
+      });
     }
   };
+
+  const filteredAttendances = attendances.filter((record) =>
+    statusFilter === "ALL" ? true : record.status === statusFilter
+  );
+
+  const visibleAttendances = filteredAttendances.slice(0, 8);
+  const validPercentage =
+    summary.totalRecords > 0
+      ? Math.round((summary.validCount / summary.totalRecords) * 100)
+      : 0;
+
+  const displayTitle = session?.title || params.title || "Phiên điểm danh";
+  const displayRoom = session?.roomName || params.roomName || "Đang tải phòng học";
+  const formattedCode = formatSessionCode(session?.sessionCode);
 
   return (
     <View style={styles.hostSession__container_01} data-component="ActiveSessionScreen">
@@ -145,235 +409,502 @@ export default function ActiveSessionScreen() {
           <Ionicons name="arrow-back" size={22} color={COLORS.textDark} />
         </TouchableOpacity>
 
-        <Text style={styles.hostSession__headerTitle_01}>Phiên điểm danh đang mở</Text>
+        <Text style={styles.hostSession__headerTitle_01} numberOfLines={1}>
+          {isSessionActive ? "Phiên điểm danh đang mở" : "Phiên điểm danh đã đóng"}
+        </Text>
 
-        <View style={styles.hostSession__avatarCircle_01}>
-          <Ionicons name="person" size={18} color="#FFFFFF" />
-        </View>
+        <TouchableOpacity
+          style={styles.hostSession__refreshBtn}
+          onPress={() => void fetchSessionSnapshot({ refreshing: true })}
+          accessibilityLabel="Làm mới dữ liệu"
+        >
+          <Ionicons name="refresh-outline" size={20} color={COLORS.textDark} />
+        </TouchableOpacity>
       </View>
 
       <ScrollView
         contentContainerStyle={styles.hostSession__scrollContent_01}
         showsVerticalScrollIndicator={false}
+        refreshControl={
+          <RefreshControl
+            refreshing={isRefreshing}
+            onRefresh={() => void fetchSessionSnapshot({ refreshing: true })}
+            tintColor={COLORS.primaryGreenDark}
+          />
+        }
       >
-        {/* Card 1: Course Info */}
-        <View style={styles.hostSession__cardCourse_01}>
-          <Text style={styles.hostSession__courseTitle_01}>{title}</Text>
+        <OfflineBanner isOnline={isOnline} />
 
-          <View style={styles.hostSession__courseRow_01}>
-            <View style={styles.hostSession__roomInfo_01}>
-              <MaterialCommunityIcons
-                name="door-sliding"
-                size={16}
-                color={COLORS.primaryGreenDark}
-                style={{ marginRight: 6 }}
-              />
-              <Text style={styles.hostSession__roomText_01}>{roomName}</Text>
-            </View>
-
-            <View style={styles.hostSession__statusBadge_01}>
-              <View style={styles.hostSession__greenDotSmall_01} />
-              <Text style={styles.hostSession__statusBadgeText_01}>Đang nhận diện</Text>
-            </View>
-          </View>
-
-          <View style={styles.hostSession__timeInfo_01}>
-            <Ionicons
-              name="time-outline"
-              size={15}
-              color={COLORS.textMuted}
-              style={{ marginRight: 6 }}
-            />
-            <Text style={styles.hostSession__timeText_01}>Ca sáng • 07:30 - 09:50</Text>
-          </View>
-        </View>
-
-        {/* Card 2: Deep Dark Session Card */}
-        <View style={styles.hostSession__cardDark_01}>
-          {/* Top Row: Session Code & Actions */}
-          <View style={styles.hostSession__darkTopRow_01}>
-            <View style={styles.hostSession__codeColumn_01}>
-              <Text style={styles.hostSession__codeLabel_01}>MÃ PHIÊN</Text>
-              <View style={styles.hostSession__codeDisplayRow_01}>
-                <Text style={styles.hostSession__codeText_01}>892  401</Text>
-                <TouchableOpacity
-                  style={styles.hostSession__copyButton_01}
-                  onPress={handleCopyCode}
-                  activeOpacity={0.8}
-                >
-                  <Ionicons name="copy-outline" size={13} color="#FFFFFF" style={{ marginRight: 4 }} />
-                  <Text style={styles.hostSession__copyButtonText_01}>Chép</Text>
+        {/* Unauthenticated State */}
+        {!token ? (
+          <ErrorStateView
+            title="Cần đăng nhập Giảng viên"
+            message="Phiên theo dõi thời gian thực yêu cầu tài khoản Giảng viên đã xác thực với cơ sở dữ liệu."
+            retryLabel="Đăng nhập ngay"
+            onRetry={() => router.replace("/(auth)/login")}
+          />
+        ) : isInitialLoading ? (
+          <LoadingStateView message="Đang tải dữ liệu phiên & danh sách sinh viên..." skeletonCount={3} />
+        ) : loadError && !session ? (
+          <ErrorStateView
+            title="Không thể tải phiên điểm danh"
+            message={loadError}
+            onRetry={() => void fetchSessionSnapshot()}
+          />
+        ) : !session ? (
+          <EmptyStateView
+            icon="radio-outline"
+            title="Hiện chưa có phiên nào đang mở"
+            description="Hãy quay lại danh sách ca học và bấm 'Bắt đầu ngay' để khởi chạy phiên điểm danh 1 chạm."
+            actionLabel="Về trang quản lý ca học"
+            onAction={() => router.replace("/(host)")}
+          />
+        ) : (
+          <>
+            {/* Inline Non-Blocking Refresh Error Banner */}
+            {loadError ? (
+              <View style={styles.inlineWarningBanner}>
+                <Ionicons name="warning-outline" size={16} color="#B45309" style={{ marginRight: 8 }} />
+                <Text style={styles.inlineWarningText}>{loadError}</Text>
+                <TouchableOpacity onPress={() => void fetchSessionSnapshot({ refreshing: true })}>
+                  <Text style={styles.inlineWarningRetry}>Thử lại</Text>
                 </TouchableOpacity>
               </View>
-            </View>
+            ) : null}
 
-            {/* QR Expand Button */}
-            <TouchableOpacity
-              style={styles.hostSession__qrExpandCard_01}
-              onPress={() => setIsQrModalOpen(true)}
-              activeOpacity={0.8}
-            >
-              <MaterialCommunityIcons name="qrcode-scan" size={24} color="#FFFFFF" />
-              <Text style={styles.hostSession__qrExpandText_01}>Phóng to</Text>
-            </TouchableOpacity>
-          </View>
+            {/* Card 1: Course Info */}
+            <View style={styles.hostSession__cardCourse_01}>
+              <Text style={styles.hostSession__courseTitle_01}>{displayTitle}</Text>
 
-          <View style={styles.hostSession__darkDivider_01} />
-
-          {/* Bottom Row: Countdown Timer & Add Time */}
-          <View style={styles.hostSession__darkBottomRow_01}>
-            <View style={styles.hostSession__timerGroup_01}>
-              <View style={styles.hostSession__timerRing_01}>
-                <Ionicons name="hourglass-outline" size={16} color={COLORS.primaryGreen} />
-              </View>
-              <View style={styles.hostSession__timerTextGroup_01}>
-                <Text style={styles.hostSession__timerLabel_01}>Thời gian còn lại</Text>
-                <Text style={styles.hostSession__timerDigits_01}>{timerFormatted}</Text>
-              </View>
-            </View>
-
-            <TouchableOpacity
-              style={styles.hostSession__addTimeButton_01}
-              onPress={handleAddFiveMinutes}
-              activeOpacity={0.8}
-            >
-              <Ionicons name="reload-outline" size={14} color={COLORS.primaryGreen} style={{ marginRight: 4 }} />
-              <Text style={styles.hostSession__addTimeButtonText_01}>+ 5 phút</Text>
-            </TouchableOpacity>
-          </View>
-        </View>
-
-        {/* Feature Cards Row */}
-        <View style={styles.hostSession__shieldsRow_01}>
-          {/* Card Left: GPS Geofence */}
-          <View style={styles.hostSession__shieldCard_01}>
-            <View style={styles.hostSession__shieldBadgeGreen_01}>
-              <Ionicons name="navigate-outline" size={16} color={COLORS.primaryGreenDark} />
-            </View>
-            <View style={styles.hostSession__shieldTextGroup_01}>
-              <Text style={styles.hostSession__shieldLabel_01}>GPS Geofence</Text>
-              <View style={styles.hostSession__shieldValueRow_01}>
-                <View style={styles.hostSession__greenDotSmall_01} />
-                <Text style={styles.hostSession__shieldValue_01}>50m</Text>
-              </View>
-            </View>
-          </View>
-
-          {/* Card Right: Device Lock */}
-          <View style={styles.hostSession__shieldCard_02}>
-            <View style={styles.hostSession__shieldBadgeGray_01}>
-              <MaterialIcons name="fingerprint" size={18} color={COLORS.textMuted} />
-            </View>
-            <View style={styles.hostSession__shieldTextGroup_02}>
-              <Text style={styles.hostSession__shieldLabel_02}>Khóa thiết bị</Text>
-              <View style={styles.hostSession__shieldValueRow_02}>
-                <View style={styles.hostSession__greenDotSmall_01} />
-                <Text style={styles.hostSession__shieldValue_02}>1 máy / 1 SV</Text>
-              </View>
-            </View>
-          </View>
-        </View>
-
-        {/* Card 3: Attendance Feed */}
-        <View style={styles.hostSession__cardAttendance_01}>
-          <Text style={styles.hostSession__attLabel_01}>HIỆN DIỆN</Text>
-
-          {/* Stats & Percentage */}
-          <View style={styles.hostSession__statsRow_01}>
-            <View style={styles.hostSession__statsCountGroup_01}>
-              <Text style={styles.hostSession__statsNumber_01}>48</Text>
-              <Text style={styles.hostSession__statsTotal_01}>/ 65 sinh viên</Text>
-            </View>
-            <Text style={styles.hostSession__percentageText_01}>74%</Text>
-          </View>
-
-          {/* Progress Bar */}
-          <View style={styles.hostSession__progressTrack_01}>
-            <View style={[styles.hostSession__progressBar_01, { width: "74%" }]} />
-          </View>
-
-          {/* Live Subheader */}
-          <View style={styles.hostSession__feedHeader_01}>
-            <Text style={styles.hostSession__feedTitle_01}>Vừa ghi nhận</Text>
-            <Text style={styles.hostSession__feedSubtitle_01}>Tự động làm mới</Text>
-          </View>
-
-          {/* 3 Recent Students */}
-          <View style={styles.hostSession__studentsList_01}>
-            {RECENT_STUDENTS.map((student) => (
-              <View key={student.id} style={styles.hostSession__studentItem_01}>
-                <View
-                  style={[
-                    styles.hostSession__studentAvatar_01,
-                    { backgroundColor: student.avatarColor },
-                  ]}
-                >
-                  <Text style={styles.hostSession__avatarText_01}>{student.avatarLetter}</Text>
+              <View style={styles.hostSession__courseRow_01}>
+                <View style={styles.hostSession__roomInfo_01}>
+                  <MaterialCommunityIcons
+                    name="door-sliding"
+                    size={16}
+                    color={COLORS.primaryGreenDark}
+                    style={{ marginRight: 6 }}
+                  />
+                  <Text style={styles.hostSession__roomText_01}>{displayRoom}</Text>
                 </View>
 
-                <View style={styles.hostSession__studentInfo_01}>
-                  <Text style={styles.hostSession__studentName_01}>{student.name}</Text>
-                  <Text style={styles.hostSession__studentMeta_01}>
-                    SV: {student.studentId} • {student.verificationBadge}
+                <View
+                  style={[
+                    styles.hostSession__statusBadge_01,
+                    !isSessionActive && styles.statusBadgeClosed,
+                  ]}
+                >
+                  <View
+                    style={[
+                      styles.hostSession__greenDotSmall_01,
+                      !isSessionActive && { backgroundColor: "#64748B" },
+                    ]}
+                  />
+                  <Text
+                    style={[
+                      styles.hostSession__statusBadgeText_01,
+                      !isSessionActive && { color: "#475569" },
+                    ]}
+                  >
+                    {isSessionActive ? "Đang nhận diện" : "Đã kết thúc"}
+                  </Text>
+                </View>
+              </View>
+
+              <View style={styles.hostSession__timeInfo_01}>
+                <Ionicons
+                  name="time-outline"
+                  size={15}
+                  color={COLORS.textMuted}
+                  style={{ marginRight: 6 }}
+                />
+                <Text style={styles.hostSession__timeText_01}>
+                  {formatTimeRange(session.startedAt, session.endsAt)}
+                </Text>
+              </View>
+            </View>
+
+            {/* Card 2: Deep Dark Session Card */}
+            <View style={styles.hostSession__cardDark_01}>
+              <View style={styles.hostSession__darkTopRow_01}>
+                <View style={styles.hostSession__codeColumn_01}>
+                  <Text style={styles.hostSession__codeLabel_01}>MÃ PHIÊN THỰC</Text>
+                  <View style={styles.hostSession__codeDisplayRow_01}>
+                    <Text style={styles.hostSession__codeText_01}>{formattedCode}</Text>
+                    <TouchableOpacity
+                      style={styles.hostSession__copyButton_01}
+                      onPress={() => void handleCopyCode()}
+                      activeOpacity={0.8}
+                    >
+                      <Ionicons
+                        name={copiedCode ? "checkmark-outline" : "copy-outline"}
+                        size={13}
+                        color={copiedCode ? COLORS.primaryGreen : "#FFFFFF"}
+                        style={{ marginRight: 4 }}
+                      />
+                      <Text style={styles.hostSession__copyButtonText_01}>
+                        {copiedCode ? "Đã chép" : "Chép"}
+                      </Text>
+                    </TouchableOpacity>
+                  </View>
+                </View>
+
+                <TouchableOpacity
+                  style={styles.hostSession__qrExpandCard_01}
+                  onPress={() => setIsQrModalOpen(true)}
+                  activeOpacity={0.8}
+                >
+                  <MaterialCommunityIcons name="qrcode-scan" size={24} color="#FFFFFF" />
+                  <Text style={styles.hostSession__qrExpandText_01}>Phóng to</Text>
+                </TouchableOpacity>
+              </View>
+
+              <View style={styles.hostSession__darkDivider_01} />
+
+              <View style={styles.hostSession__darkBottomRow_01}>
+                <View style={styles.hostSession__timerGroup_01}>
+                  <View style={styles.hostSession__timerRing_01}>
+                    <Ionicons name="hourglass-outline" size={16} color={COLORS.primaryGreen} />
+                  </View>
+                  <View style={styles.hostSession__timerTextGroup_01}>
+                    <Text style={styles.hostSession__timerLabel_01}>Thời gian còn lại</Text>
+                    <Text style={styles.hostSession__timerDigits_01}>
+                      {isSessionActive ? timerFormatted : "00:00"}
+                    </Text>
+                  </View>
+                </View>
+
+                {isSessionActive ? (
+                  <TouchableOpacity
+                    style={styles.hostSession__addTimeButton_01}
+                    onPress={() => void handleAddFiveMinutes()}
+                    disabled={isExtending}
+                    activeOpacity={0.8}
+                  >
+                    {isExtending ? (
+                      <ActivityIndicator size="small" color={COLORS.primaryGreen} />
+                    ) : (
+                      <>
+                        <Ionicons
+                          name="add-circle-outline"
+                          size={15}
+                          color={COLORS.primaryGreen}
+                          style={{ marginRight: 4 }}
+                        />
+                        <Text style={styles.hostSession__addTimeButtonText_01}>+ 5 phút</Text>
+                      </>
+                    )}
+                  </TouchableOpacity>
+                ) : null}
+              </View>
+            </View>
+
+            {/* Feature Cards Row */}
+            <View style={styles.hostSession__shieldsRow_01}>
+              <View style={styles.hostSession__shieldCard_01}>
+                <View style={styles.hostSession__shieldBadgeGreen_01}>
+                  <Ionicons name="navigate-outline" size={16} color={COLORS.primaryGreenDark} />
+                </View>
+                <View style={styles.hostSession__shieldTextGroup_01}>
+                  <Text style={styles.hostSession__shieldLabel_01}>GPS Geofence</Text>
+                  <View style={styles.hostSession__shieldValueRow_01}>
+                    <View style={styles.hostSession__greenDotSmall_01} />
+                    <Text style={styles.hostSession__shieldValue_01}>{session.radiusMeters}m</Text>
+                  </View>
+                </View>
+              </View>
+
+              <View style={styles.hostSession__shieldCard_02}>
+                <View style={styles.hostSession__shieldBadgeGray_01}>
+                  <MaterialIcons name="fingerprint" size={18} color={COLORS.textMuted} />
+                </View>
+                <View style={styles.hostSession__shieldTextGroup_02}>
+                  <Text style={styles.hostSession__shieldLabel_02}>Khóa thiết bị</Text>
+                  <View style={styles.hostSession__shieldValueRow_02}>
+                    <View style={styles.hostSession__greenDotSmall_01} />
+                    <Text style={styles.hostSession__shieldValue_02}>1 máy / 1 SV</Text>
+                  </View>
+                </View>
+              </View>
+            </View>
+
+            {/* Heartbeat Alerts Card (Low Battery / Poor Network from Student Devices) */}
+            {heartbeats.length > 0 ? (
+              <View style={styles.heartbeatCard}>
+                <View style={styles.heartbeatHeader}>
+                  <View style={styles.heartbeatTitleRow}>
+                    <Ionicons name="pulse-outline" size={18} color="#C2410C" style={{ marginRight: 6 }} />
+                    <Text style={styles.heartbeatTitle}>
+                      Cảnh báo Heartbeat ({heartbeats.length})
+                    </Text>
+                  </View>
+                  <Text style={styles.heartbeatSubtitle}>Pin yếu / Mạng yếu</Text>
+                </View>
+
+                <View style={styles.heartbeatList}>
+                  {heartbeats.map((hb) => (
+                    <View key={`hb-${hb.guestId}-${hb.receivedAt}`} style={styles.heartbeatItem}>
+                      <View style={styles.heartbeatItemTop}>
+                        <Text style={styles.heartbeatName}>{hb.guestName}</Text>
+                        <Text style={styles.heartbeatTime}>{formatTimeShort(hb.receivedAt)}</Text>
+                      </View>
+                      <View style={styles.heartbeatPillsRow}>
+                        {typeof hb.batteryLevel === "number" ? (
+                          <View style={styles.hbBadgeRed}>
+                            <Ionicons name="battery-dead-outline" size={12} color="#B91C1C" style={{ marginRight: 4 }} />
+                            <Text style={styles.hbBadgeRedText}>Pin {hb.batteryLevel}%</Text>
+                          </View>
+                        ) : null}
+                        <View style={styles.hbBadgeAmber}>
+                          <Ionicons name="wifi-outline" size={12} color="#B45309" style={{ marginRight: 4 }} />
+                          <Text style={styles.hbBadgeAmberText}>
+                            {hb.networkState === "OFFLINE"
+                              ? "Mất mạng"
+                              : hb.networkState === "POOR"
+                              ? "Mạng yếu"
+                              : "Trực tuyến"}
+                          </Text>
+                        </View>
+                      </View>
+                      {hb.note ? <Text style={styles.heartbeatNote}>{hb.note}</Text> : null}
+                    </View>
+                  ))}
+                </View>
+              </View>
+            ) : null}
+
+            {/* Card 3: Live Attendance Feed (Real DB Data) */}
+            <View style={styles.hostSession__cardAttendance_01}>
+              <View style={styles.attTopRow}>
+                <Text style={styles.hostSession__attLabel_01}>TIẾN ĐỘ ĐIỂM DANH THỜI GIAN THỰC</Text>
+                {lastSyncedAt ? (
+                  <Text style={styles.syncTimeLabel}>Cập nhật {lastSyncedAt}</Text>
+                ) : null}
+              </View>
+
+              {/* Stats & Percentage */}
+              <View style={styles.hostSession__statsRow_01}>
+                <View style={styles.hostSession__statsCountGroup_01}>
+                  <Text style={styles.hostSession__statsNumber_01}>{summary.validCount}</Text>
+                  <Text style={styles.hostSession__statsTotal_01}>
+                    hợp lệ / {summary.totalRecords} lượt ghi nhận
+                  </Text>
+                </View>
+                <Text style={styles.hostSession__percentageText_01}>{validPercentage}%</Text>
+              </View>
+
+              {/* Progress Bar */}
+              <View style={styles.hostSession__progressTrack_01}>
+                <View
+                  style={[
+                    styles.hostSession__progressBar_01,
+                    { width: `${Math.min(100, Math.max(0, validPercentage))}%` },
+                  ]}
+                />
+              </View>
+
+              {/* 3-Status Breakdown Pills */}
+              <View style={styles.statusSummaryRow}>
+                <View style={[styles.statusSummaryChip, { backgroundColor: "#ECFDF5" }]}>
+                  <View style={[styles.statusDot, { backgroundColor: "#10B981" }]} />
+                  <Text style={[styles.statusSummaryText, { color: "#15803D" }]}>
+                    Hợp lệ: {summary.validCount}
                   </Text>
                 </View>
 
-                <View style={styles.hostSession__timestampBadge_01}>
-                  <Text style={styles.hostSession__timestampText_01}>{student.timestamp}</Text>
+                <View style={[styles.statusSummaryChip, { backgroundColor: "#FFF7ED" }]}>
+                  <View style={[styles.statusDot, { backgroundColor: "#F97316" }]} />
+                  <Text style={[styles.statusSummaryText, { color: "#C2410C" }]}>
+                    Cảnh báo: {summary.flaggedCount}
+                  </Text>
+                </View>
+
+                <View style={[styles.statusSummaryChip, { backgroundColor: "#FEF2F2" }]}>
+                  <View style={[styles.statusDot, { backgroundColor: "#EF4444" }]} />
+                  <Text style={[styles.statusSummaryText, { color: "#DC2626" }]}>
+                    Từ chối: {summary.rejectedCount}
+                  </Text>
                 </View>
               </View>
-            ))}
-          </View>
 
-          {/* Absent Students CTA Button */}
-          <TouchableOpacity
-            style={styles.hostSession__absentButton_01}
-            onPress={() => setIsAbsentModalOpen(true)}
-            activeOpacity={0.8}
-          >
-            <Ionicons
-              name="eye-off-outline"
-              size={16}
-              color={COLORS.textDark}
-              style={{ marginRight: 8 }}
-            />
-            <Text style={styles.hostSession__absentButtonText_01}>
-              Xem 17 sinh viên chưa có mặt
-            </Text>
-          </TouchableOpacity>
-        </View>
+              {/* Filter Tabs */}
+              <ScrollView
+                horizontal
+                showsHorizontalScrollIndicator={false}
+                contentContainerStyle={styles.filterTabsRow}
+              >
+                {(
+                  [
+                    { key: "ALL", label: `Tất cả (${summary.totalRecords})` },
+                    { key: "VALID", label: `Hợp lệ (${summary.validCount})` },
+                    { key: "FLAGGED", label: `Cảnh báo (${summary.flaggedCount})` },
+                    { key: "REJECTED", label: `Từ chối (${summary.rejectedCount})` },
+                  ] as const
+                ).map((tab) => {
+                  const active = statusFilter === tab.key;
+                  return (
+                    <TouchableOpacity
+                      key={tab.key}
+                      style={[styles.filterPill, active && styles.filterPillActive]}
+                      onPress={() => setStatusFilter(tab.key)}
+                    >
+                      <Text style={[styles.filterPillText, active && styles.filterPillTextActive]}>
+                        {tab.label}
+                      </Text>
+                    </TouchableOpacity>
+                  );
+                })}
+              </ScrollView>
 
-        {/* End Session Button */}
-        <TouchableOpacity
-          style={styles.hostSession__endButton_01}
-          onPress={handleEndSession}
-          activeOpacity={0.88}
-        >
-          <MaterialCommunityIcons
-            name="square"
-            size={14}
-            color={COLORS.dangerRed}
-            style={{ marginRight: 8 }}
-          />
-          <Text style={styles.hostSession__endButtonText_01}>KẾT THÚC PHIÊN ĐIỂM DANH</Text>
-        </TouchableOpacity>
+              {/* Live Subheader */}
+              <View style={styles.hostSession__feedHeader_01}>
+                <Text style={styles.hostSession__feedTitle_01}>Danh sách ghi nhận</Text>
+                <Text style={styles.hostSession__feedSubtitle_01}>
+                  {isSessionActive ? "Tự làm mới mỗi 4 giây" : "Phiên đã chốt"}
+                </Text>
+              </View>
 
-        {/* Delegation Action Link */}
-        <TouchableOpacity
-          style={styles.hostSession__delegateLink_01}
-          onPress={() => setIsDelegationOpen(true)}
-          activeOpacity={0.8}
-        >
-          <Ionicons
-            name="swap-horizontal"
-            size={16}
-            color={COLORS.textMuted}
-            style={{ marginRight: 6 }}
-          />
-          <Text style={styles.hostSession__delegateLinkText_01}>
-            Bàn giao quyền phiên cho trợ giảng
-          </Text>
-        </TouchableOpacity>
+              {/* Real Student Records or Empty State */}
+              {visibleAttendances.length === 0 ? (
+                <View style={styles.emptyFeedBox}>
+                  <Ionicons name="people-outline" size={28} color={COLORS.textSubtle} style={{ marginBottom: 8 }} />
+                  <Text style={styles.emptyFeedTitle}>
+                    {summary.totalRecords === 0
+                      ? "Chưa có sinh viên nào điểm danh"
+                      : "Không có bản ghi ở trạng thái này"}
+                  </Text>
+                  <Text style={styles.emptyFeedDesc}>
+                    {summary.totalRecords === 0
+                      ? `Hãy đọc mã phiên ${formattedCode} để sinh viên bấm Điểm danh 1 chạm. Danh sách sẽ tự động cập nhật ngay khi có sinh viên gửi lên.`
+                      : "Chọn bộ lọc khác để xem đầy đủ các lượt điểm danh của lớp."}
+                  </Text>
+                </View>
+              ) : (
+                <View style={styles.hostSession__studentsList_01}>
+                  {visibleAttendances.map((record) => {
+                    const badge = getStatusBadgeConfig(record.status);
+                    return (
+                      <View key={`att-${record.id}`} style={styles.hostSession__studentItem_01}>
+                        <View
+                          style={[
+                            styles.hostSession__studentAvatar_01,
+                            { backgroundColor: badge.avatarBg },
+                          ]}
+                        >
+                          <Text style={styles.hostSession__avatarText_01}>
+                            {getAvatarInitial(record.guest.fullName)}
+                          </Text>
+                        </View>
+
+                        <View style={styles.hostSession__studentInfo_01}>
+                          <Text style={styles.hostSession__studentName_01}>
+                            {record.guest.fullName}
+                          </Text>
+                          <Text style={styles.hostSession__studentMeta_01} numberOfLines={1}>
+                            {record.guest.email}
+                          </Text>
+                          <View style={styles.studentDetailTags}>
+                            <Text style={styles.studentDistanceText}>
+                              GPS ~{Math.round(record.distanceMeters)}m
+                            </Text>
+                            {record.isOfflineSync ? (
+                              <View style={styles.offlineTagPill}>
+                                <Text style={styles.offlineTagText}>Offline Sync</Text>
+                              </View>
+                            ) : null}
+                          </View>
+                        </View>
+
+                        <View style={styles.recordRightColumn}>
+                          <View style={[styles.statusTagPill, { backgroundColor: badge.bg }]}>
+                            <View style={[styles.statusTagDot, { backgroundColor: badge.dot }]} />
+                            <Text style={[styles.statusTagText, { color: badge.text }]}>
+                              {badge.label}
+                            </Text>
+                          </View>
+                          <Text style={styles.recordTimeText}>
+                            {formatTimeShort(record.checkedInAt)}
+                          </Text>
+                        </View>
+                      </View>
+                    );
+                  })}
+                </View>
+              )}
+
+              {/* Full Attendance List CTA */}
+              {attendances.length > 0 ? (
+                <TouchableOpacity
+                  style={styles.hostSession__absentButton_01}
+                  onPress={() => setIsFullListModalOpen(true)}
+                  activeOpacity={0.8}
+                >
+                  <Ionicons
+                    name="list-outline"
+                    size={16}
+                    color={COLORS.textDark}
+                    style={{ marginRight: 8 }}
+                  />
+                  <Text style={styles.hostSession__absentButtonText_01}>
+                    Xem toàn bộ {attendances.length} lượt ghi nhận
+                  </Text>
+                </TouchableOpacity>
+              ) : null}
+            </View>
+
+            {/* End Session Button */}
+            {isSessionActive ? (
+              <TouchableOpacity
+                style={styles.hostSession__endButton_01}
+                onPress={() => setIsEndConfirmOpen(true)}
+                disabled={isClosing}
+                activeOpacity={0.88}
+              >
+                {isClosing ? (
+                  <ActivityIndicator size="small" color="#FFFFFF" />
+                ) : (
+                  <>
+                    <MaterialCommunityIcons
+                      name="square"
+                      size={14}
+                      color={COLORS.dangerRed}
+                      style={{ marginRight: 8 }}
+                    />
+                    <Text style={styles.hostSession__endButtonText_01}>
+                      KẾT THÚC PHIÊN ĐIỂM DANH
+                    </Text>
+                  </>
+                )}
+              </TouchableOpacity>
+            ) : (
+              <TouchableOpacity
+                style={styles.hostSession__endButton_01}
+                onPress={() => router.replace("/(host)")}
+                activeOpacity={0.88}
+              >
+                <Text style={styles.hostSession__endButtonText_01}>QUAY LẠI TRANG QUẢN LÝ</Text>
+              </TouchableOpacity>
+            )}
+
+            {/* Delegation Action Link */}
+            {isSessionActive ? (
+              <TouchableOpacity
+                style={styles.hostSession__delegateLink_01}
+                onPress={() => setIsDelegationOpen(true)}
+                activeOpacity={0.8}
+              >
+                <Ionicons
+                  name="swap-horizontal"
+                  size={16}
+                  color={COLORS.textMuted}
+                  style={{ marginRight: 6 }}
+                />
+                <Text style={styles.hostSession__delegateLinkText_01}>
+                  Bàn giao quyền phiên cho trợ giảng / GV dạy thay
+                </Text>
+              </TouchableOpacity>
+            ) : null}
+          </>
+        )}
       </ScrollView>
 
       {/* QR Code Fullscreen Modal */}
@@ -381,55 +912,60 @@ export default function ActiveSessionScreen() {
         <View style={styles.hostSession__modalOverlay_01}>
           <View style={styles.hostSession__qrModalCard_01}>
             <View style={styles.hostSession__modalHeader_01}>
-              <Text style={styles.hostSession__qrModalTitle_01}>Mã QR Điểm Danh</Text>
+              <Text style={styles.hostSession__qrModalTitle_01}>Mã Phiên Điểm Danh</Text>
               <TouchableOpacity onPress={() => setIsQrModalOpen(false)}>
                 <Ionicons name="close-circle-outline" size={26} color={COLORS.textMuted} />
               </TouchableOpacity>
             </View>
 
             <View style={styles.hostSession__qrBox_01}>
-              <MaterialCommunityIcons name="qrcode" size={200} color={COLORS.cardDark} />
+              <MaterialCommunityIcons name="qrcode" size={180} color={COLORS.cardDark} />
             </View>
 
-            <Text style={styles.hostSession__qrModalCode_01}>892  401</Text>
+            <Text style={styles.hostSession__qrModalCode_01}>{formattedCode}</Text>
             <Text style={styles.hostSession__qrModalSub_01}>
-              Sinh viên có thể quét mã QR này để điểm danh tức thì
+              Sinh viên mở QuickAttend, chọn ca &quot;{displayTitle}&quot; hoặc nhập mã phiên {session?.sessionCode || ""} để điểm danh tức thì.
             </Text>
           </View>
         </View>
       </Modal>
 
-      {/* Absent Students Detail Modal */}
-      <Modal visible={isAbsentModalOpen} transparent animationType="slide">
+      {/* Full Attendance List Modal (Real Data) */}
+      <Modal visible={isFullListModalOpen} transparent animationType="slide">
         <View style={styles.hostSession__modalOverlay_02}>
           <View style={styles.hostSession__absentModalCard_01}>
             <View style={styles.hostSession__modalHeader_02}>
               <Text style={styles.hostSession__absentModalTitle_01}>
-                Sinh viên chưa có mặt (17)
+                Danh sách điểm danh ({attendances.length})
               </Text>
-              <TouchableOpacity onPress={() => setIsAbsentModalOpen(false)}>
+              <TouchableOpacity onPress={() => setIsFullListModalOpen(false)}>
                 <Ionicons name="close-circle-outline" size={26} color={COLORS.textMuted} />
               </TouchableOpacity>
             </View>
 
             <FlatList
-              data={ABSENT_STUDENTS}
-              keyExtractor={(item) => item.id}
+              data={attendances}
+              keyExtractor={(item) => String(item.id)}
               showsVerticalScrollIndicator={false}
-              renderItem={({ item, index }) => (
-                <View style={styles.hostSession__absentItem_01}>
-                  <View style={styles.hostSession__absentIndexBadge_01}>
-                    <Text style={styles.hostSession__absentIndexText_01}>{index + 1}</Text>
+              renderItem={({ item, index }) => {
+                const badge = getStatusBadgeConfig(item.status);
+                return (
+                  <View style={styles.hostSession__absentItem_01}>
+                    <View style={styles.hostSession__absentIndexBadge_01}>
+                      <Text style={styles.hostSession__absentIndexText_01}>{index + 1}</Text>
+                    </View>
+                    <View style={styles.hostSession__absentInfo_01}>
+                      <Text style={styles.hostSession__absentName_01}>{item.guest.fullName}</Text>
+                      <Text style={styles.hostSession__absentId_01}>
+                        {item.guest.email} • ~{Math.round(item.distanceMeters)}m • {formatTimeShort(item.checkedInAt)}
+                      </Text>
+                    </View>
+                    <View style={[styles.statusTagPill, { backgroundColor: badge.bg }]}>
+                      <Text style={[styles.statusTagText, { color: badge.text }]}>{badge.label}</Text>
+                    </View>
                   </View>
-                  <View style={styles.hostSession__absentInfo_01}>
-                    <Text style={styles.hostSession__absentName_01}>{item.name}</Text>
-                    <Text style={styles.hostSession__absentId_01}>MSSV: {item.studentId}</Text>
-                  </View>
-                  <View style={styles.hostSession__absentTag_01}>
-                    <Text style={styles.hostSession__absentTagText_01}>Vắng</Text>
-                  </View>
-                </View>
-              )}
+                );
+              }}
             />
           </View>
         </View>
@@ -440,41 +976,42 @@ export default function ActiveSessionScreen() {
         visible={isDelegationOpen}
         onClose={() => setIsDelegationOpen(false)}
         onDelegate={handleDelegateConfirm}
-        targetTitle={title}
+        targetTitle={displayTitle}
       />
 
-      {/* Custom Confirmation Modal for End Session */}
+      {/* End Session Confirmation */}
       <CustomAlertModal
         visible={isEndConfirmOpen}
         onClose={() => setIsEndConfirmOpen(false)}
-        onConfirm={handleConfirmEndSession}
+        onConfirm={() => void handleConfirmEndSession()}
         title="Xác nhận kết thúc"
-        message="Bạn có chắc chắn muốn kết thúc phiên điểm danh này?"
+        message="Bạn có chắc chắn muốn chốt danh sách và đóng phiên điểm danh này?"
         type="danger"
         confirmText="Kết thúc ngay"
         cancelText="Hủy"
       />
 
-      {/* Custom Alert Modal for Time's Up */}
+      {/* Time Up Alert */}
       <CustomAlertModal
         visible={isTimeUpOpen}
         onClose={() => {
           setIsTimeUpOpen(false);
+          setActiveSession(null);
           router.replace("/(host)");
         }}
-        title="Hết giờ"
-        message="Phiên điểm danh đã kết thúc theo thời gian quy định."
+        title="Hết giờ điểm danh"
+        message="Phiên điểm danh đã tự động đóng khi hết thời lượng quy định."
         type="warning"
         confirmText="Về trang chủ"
       />
 
-      {/* Custom Alert Modal for Delegation Success */}
+      {/* General Alert */}
       <CustomAlertModal
-        visible={Boolean(delegateAlertMsg)}
-        onClose={() => setDelegateAlertMsg(null)}
-        title="Ủy quyền thành công"
-        message={delegateAlertMsg || ""}
-        type="success"
+        visible={alertModal.visible}
+        onClose={() => setAlertModal((prev) => ({ ...prev, visible: false }))}
+        title={alertModal.title}
+        message={alertModal.message}
+        type={alertModal.type}
         confirmText="Đóng"
       />
     </View>
@@ -490,32 +1027,59 @@ const styles = StyleSheet.create({
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "space-between",
-    paddingHorizontal: 20,
-    paddingTop: 54,
+    paddingHorizontal: 18,
+    paddingTop: 52,
     paddingBottom: 14,
     backgroundColor: "#F8FAFC",
+    gap: 8,
   },
   hostSession__backButton_01: {
     padding: 6,
   },
   hostSession__headerTitle_01: {
+    flex: 1,
+    textAlign: "center",
     fontFamily: FONTS.bold,
-    fontSize: 18,
+    fontSize: 17,
     color: COLORS.textDark,
   },
-  hostSession__avatarCircle_01: {
+  hostSession__refreshBtn: {
     width: 36,
     height: 36,
     borderRadius: RADIUS.full,
-    backgroundColor: COLORS.cardDark,
+    backgroundColor: "#FFFFFF",
+    borderWidth: 1,
+    borderColor: "#E2E8F0",
     alignItems: "center",
     justifyContent: "center",
   },
   hostSession__scrollContent_01: {
-    paddingHorizontal: 20,
-    paddingTop: 8,
-    paddingBottom: 40,
+    paddingHorizontal: 18,
+    paddingTop: 6,
+    paddingBottom: 42,
     gap: 14,
+  },
+  inlineWarningBanner: {
+    flexDirection: "row",
+    alignItems: "center",
+    backgroundColor: "#FFFBEB",
+    borderWidth: 1,
+    borderColor: "#FDE68A",
+    borderRadius: RADIUS.md,
+    paddingHorizontal: 12,
+    paddingVertical: 10,
+  },
+  inlineWarningText: {
+    flex: 1,
+    fontFamily: FONTS.medium,
+    fontSize: 12,
+    color: "#92400E",
+  },
+  inlineWarningRetry: {
+    fontFamily: FONTS.bold,
+    fontSize: 12,
+    color: "#B45309",
+    marginLeft: 8,
   },
   hostSession__cardCourse_01: {
     backgroundColor: "#FFFFFF",
@@ -531,7 +1095,8 @@ const styles = StyleSheet.create({
   },
   hostSession__courseTitle_01: {
     fontFamily: FONTS.bold,
-    fontSize: 20,
+    fontSize: 19,
+    lineHeight: 26,
     color: COLORS.textDark,
     marginBottom: 8,
   },
@@ -539,16 +1104,20 @@ const styles = StyleSheet.create({
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "space-between",
+    flexWrap: "wrap",
+    gap: 8,
     marginBottom: 6,
   },
   hostSession__roomInfo_01: {
     flexDirection: "row",
     alignItems: "center",
+    flexShrink: 1,
   },
   hostSession__roomText_01: {
     fontFamily: FONTS.medium,
     fontSize: 13,
     color: COLORS.textMuted,
+    flexShrink: 1,
   },
   hostSession__statusBadge_01: {
     flexDirection: "row",
@@ -557,6 +1126,9 @@ const styles = StyleSheet.create({
     paddingHorizontal: 10,
     paddingVertical: 4,
     borderRadius: RADIUS.full,
+  },
+  statusBadgeClosed: {
+    backgroundColor: "#F1F5F9",
   },
   hostSession__greenDotSmall_01: {
     width: 6,
@@ -594,6 +1166,7 @@ const styles = StyleSheet.create({
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "space-between",
+    gap: 10,
   },
   hostSession__codeColumn_01: {
     flex: 1,
@@ -607,14 +1180,15 @@ const styles = StyleSheet.create({
   hostSession__codeDisplayRow_01: {
     flexDirection: "row",
     alignItems: "center",
+    flexWrap: "wrap",
     marginTop: 4,
-    gap: 12,
+    gap: 10,
   },
   hostSession__codeText_01: {
     fontFamily: FONTS.extraBold,
-    fontSize: 30,
+    fontSize: 28,
     color: "#FFFFFF",
-    letterSpacing: 2,
+    letterSpacing: 1.5,
   },
   hostSession__copyButton_01: {
     flexDirection: "row",
@@ -652,6 +1226,7 @@ const styles = StyleSheet.create({
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "space-between",
+    gap: 8,
   },
   hostSession__timerGroup_01: {
     flexDirection: "row",
@@ -677,7 +1252,7 @@ const styles = StyleSheet.create({
   },
   hostSession__timerDigits_01: {
     fontFamily: FONTS.bold,
-    fontSize: 18,
+    fontSize: 19,
     color: "#FFFFFF",
     marginTop: 1,
   },
@@ -696,7 +1271,7 @@ const styles = StyleSheet.create({
   },
   hostSession__shieldsRow_01: {
     flexDirection: "row",
-    gap: 12,
+    gap: 10,
   },
   hostSession__shieldCard_01: {
     flex: 1,
@@ -704,7 +1279,7 @@ const styles = StyleSheet.create({
     alignItems: "center",
     backgroundColor: "#FFFFFF",
     borderRadius: RADIUS.lg,
-    padding: 14,
+    padding: 13,
     borderWidth: 1,
     borderColor: "#F1F5F9",
   },
@@ -741,7 +1316,7 @@ const styles = StyleSheet.create({
     alignItems: "center",
     backgroundColor: "#FFFFFF",
     borderRadius: RADIUS.lg,
-    padding: 14,
+    padding: 13,
     borderWidth: 1,
     borderColor: "#F1F5F9",
   },
@@ -772,6 +1347,97 @@ const styles = StyleSheet.create({
     fontSize: 13,
     color: COLORS.textDark,
   },
+  heartbeatCard: {
+    backgroundColor: "#FFF7ED",
+    borderRadius: RADIUS.xl,
+    padding: 16,
+    borderWidth: 1,
+    borderColor: "#FDBA74",
+  },
+  heartbeatHeader: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    marginBottom: 10,
+  },
+  heartbeatTitleRow: {
+    flexDirection: "row",
+    alignItems: "center",
+  },
+  heartbeatTitle: {
+    fontFamily: FONTS.bold,
+    fontSize: 14,
+    color: "#9A3412",
+  },
+  heartbeatSubtitle: {
+    fontFamily: FONTS.semiBold,
+    fontSize: 11,
+    color: "#C2410C",
+  },
+  heartbeatList: {
+    gap: 8,
+  },
+  heartbeatItem: {
+    backgroundColor: "#FFFFFF",
+    borderRadius: RADIUS.md,
+    padding: 10,
+    borderWidth: 1,
+    borderColor: "#FED7AA",
+  },
+  heartbeatItemTop: {
+    flexDirection: "row",
+    justifyContent: "space-between",
+    alignItems: "center",
+    marginBottom: 6,
+  },
+  heartbeatName: {
+    fontFamily: FONTS.bold,
+    fontSize: 13,
+    color: COLORS.textDark,
+    flex: 1,
+  },
+  heartbeatTime: {
+    fontFamily: FONTS.medium,
+    fontSize: 11,
+    color: COLORS.textMuted,
+  },
+  heartbeatPillsRow: {
+    flexDirection: "row",
+    flexWrap: "wrap",
+    gap: 6,
+  },
+  hbBadgeRed: {
+    flexDirection: "row",
+    alignItems: "center",
+    backgroundColor: "#FEE2E2",
+    paddingHorizontal: 8,
+    paddingVertical: 3,
+    borderRadius: RADIUS.full,
+  },
+  hbBadgeRedText: {
+    fontFamily: FONTS.bold,
+    fontSize: 11,
+    color: "#B91C1C",
+  },
+  hbBadgeAmber: {
+    flexDirection: "row",
+    alignItems: "center",
+    backgroundColor: "#FEF3C7",
+    paddingHorizontal: 8,
+    paddingVertical: 3,
+    borderRadius: RADIUS.full,
+  },
+  hbBadgeAmberText: {
+    fontFamily: FONTS.bold,
+    fontSize: 11,
+    color: "#B45309",
+  },
+  heartbeatNote: {
+    fontFamily: FONTS.regular,
+    fontSize: 12,
+    color: COLORS.textMuted,
+    marginTop: 5,
+  },
   hostSession__cardAttendance_01: {
     backgroundColor: "#FFFFFF",
     borderRadius: RADIUS.xl,
@@ -784,32 +1450,46 @@ const styles = StyleSheet.create({
     shadowRadius: 6,
     elevation: 1,
   },
+  attTopRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    flexWrap: "wrap",
+    gap: 6,
+  },
   hostSession__attLabel_01: {
     fontFamily: FONTS.semiBold,
     fontSize: 11,
     color: COLORS.textMuted,
-    letterSpacing: 0.6,
+    letterSpacing: 0.5,
+  },
+  syncTimeLabel: {
+    fontFamily: FONTS.medium,
+    fontSize: 11,
+    color: COLORS.primaryGreenDark,
   },
   hostSession__statsRow_01: {
     flexDirection: "row",
     alignItems: "baseline",
     justifyContent: "space-between",
-    marginTop: 4,
+    marginTop: 6,
     marginBottom: 10,
   },
   hostSession__statsCountGroup_01: {
     flexDirection: "row",
     alignItems: "baseline",
-    gap: 4,
+    flexWrap: "wrap",
+    flex: 1,
+    gap: 5,
   },
   hostSession__statsNumber_01: {
     fontFamily: FONTS.extraBold,
-    fontSize: 26,
+    fontSize: 28,
     color: COLORS.textDark,
   },
   hostSession__statsTotal_01: {
     fontFamily: FONTS.regular,
-    fontSize: 14,
+    fontSize: 13,
     color: COLORS.textMuted,
   },
   hostSession__percentageText_01: {
@@ -822,12 +1502,56 @@ const styles = StyleSheet.create({
     backgroundColor: "#F1F5F9",
     borderRadius: RADIUS.full,
     overflow: "hidden",
-    marginBottom: 16,
+    marginBottom: 14,
   },
   hostSession__progressBar_01: {
     height: "100%",
     backgroundColor: COLORS.primaryGreen,
     borderRadius: RADIUS.full,
+  },
+  statusSummaryRow: {
+    flexDirection: "row",
+    flexWrap: "wrap",
+    gap: 8,
+    marginBottom: 12,
+  },
+  statusSummaryChip: {
+    flexDirection: "row",
+    alignItems: "center",
+    paddingHorizontal: 10,
+    paddingVertical: 5,
+    borderRadius: RADIUS.full,
+  },
+  statusDot: {
+    width: 7,
+    height: 7,
+    borderRadius: 3.5,
+    marginRight: 6,
+  },
+  statusSummaryText: {
+    fontFamily: FONTS.bold,
+    fontSize: 11,
+  },
+  filterTabsRow: {
+    gap: 8,
+    paddingBottom: 14,
+  },
+  filterPill: {
+    paddingHorizontal: 12,
+    paddingVertical: 7,
+    borderRadius: RADIUS.full,
+    backgroundColor: "#F1F5F9",
+  },
+  filterPillActive: {
+    backgroundColor: COLORS.cardDark,
+  },
+  filterPillText: {
+    fontFamily: FONTS.semiBold,
+    fontSize: 12,
+    color: "#475569",
+  },
+  filterPillTextActive: {
+    color: "#FFFFFF",
   },
   hostSession__feedHeader_01: {
     flexDirection: "row",
@@ -845,16 +1569,41 @@ const styles = StyleSheet.create({
     fontSize: 12,
     color: COLORS.textMuted,
   },
+  emptyFeedBox: {
+    backgroundColor: "#F8FAFC",
+    borderRadius: RADIUS.lg,
+    borderWidth: 1,
+    borderColor: "#E2E8F0",
+    paddingVertical: 24,
+    paddingHorizontal: 16,
+    alignItems: "center",
+  },
+  emptyFeedTitle: {
+    fontFamily: FONTS.bold,
+    fontSize: 14,
+    color: COLORS.textDark,
+    textAlign: "center",
+    marginBottom: 4,
+  },
+  emptyFeedDesc: {
+    fontFamily: FONTS.regular,
+    fontSize: 12,
+    lineHeight: 18,
+    color: COLORS.textMuted,
+    textAlign: "center",
+  },
   hostSession__studentsList_01: {
     gap: 10,
-    marginBottom: 16,
+    marginBottom: 14,
   },
   hostSession__studentItem_01: {
     flexDirection: "row",
     alignItems: "center",
     backgroundColor: "#F8FAFC",
     borderRadius: RADIUS.md,
-    padding: 10,
+    padding: 11,
+    borderWidth: 1,
+    borderColor: "#F1F5F9",
   },
   hostSession__studentAvatar_01: {
     width: 36,
@@ -871,6 +1620,7 @@ const styles = StyleSheet.create({
   },
   hostSession__studentInfo_01: {
     flex: 1,
+    marginRight: 8,
   },
   hostSession__studentName_01: {
     fontFamily: FONTS.bold,
@@ -883,16 +1633,53 @@ const styles = StyleSheet.create({
     color: COLORS.textMuted,
     marginTop: 1,
   },
-  hostSession__timestampBadge_01: {
-    backgroundColor: "#DCFCE7",
+  studentDetailTags: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 6,
+    marginTop: 3,
+  },
+  studentDistanceText: {
+    fontFamily: FONTS.medium,
+    fontSize: 11,
+    color: "#475569",
+  },
+  offlineTagPill: {
+    backgroundColor: "#FEF3C7",
+    paddingHorizontal: 6,
+    paddingVertical: 1,
+    borderRadius: RADIUS.full,
+  },
+  offlineTagText: {
+    fontFamily: FONTS.bold,
+    fontSize: 10,
+    color: "#B45309",
+  },
+  recordRightColumn: {
+    alignItems: "flex-end",
+    gap: 4,
+  },
+  statusTagPill: {
+    flexDirection: "row",
+    alignItems: "center",
     paddingHorizontal: 8,
     paddingVertical: 3,
     borderRadius: RADIUS.full,
   },
-  hostSession__timestampText_01: {
-    fontFamily: FONTS.semiBold,
+  statusTagDot: {
+    width: 6,
+    height: 6,
+    borderRadius: 3,
+    marginRight: 4,
+  },
+  statusTagText: {
+    fontFamily: FONTS.bold,
     fontSize: 11,
-    color: "#15803D",
+  },
+  recordTimeText: {
+    fontFamily: FONTS.medium,
+    fontSize: 11,
+    color: COLORS.textMuted,
   },
   hostSession__absentButton_01: {
     flexDirection: "row",
@@ -974,14 +1761,15 @@ const styles = StyleSheet.create({
   },
   hostSession__qrModalCode_01: {
     fontFamily: FONTS.extraBold,
-    fontSize: 26,
+    fontSize: 28,
     color: COLORS.textDark,
     letterSpacing: 2,
-    marginBottom: 6,
+    marginBottom: 8,
   },
   hostSession__qrModalSub_01: {
     fontFamily: FONTS.regular,
     fontSize: 12,
+    lineHeight: 18,
     color: COLORS.textMuted,
     textAlign: "center",
   },
@@ -995,7 +1783,7 @@ const styles = StyleSheet.create({
     borderTopLeftRadius: RADIUS.xl,
     borderTopRightRadius: RADIUS.xl,
     padding: 20,
-    maxHeight: "75%",
+    maxHeight: "78%",
   },
   hostSession__modalHeader_02: {
     flexDirection: "row",
@@ -1014,6 +1802,7 @@ const styles = StyleSheet.create({
     paddingVertical: 10,
     borderBottomWidth: 1,
     borderBottomColor: "#F1F5F9",
+    gap: 8,
   },
   hostSession__absentIndexBadge_01: {
     width: 26,
@@ -1022,7 +1811,6 @@ const styles = StyleSheet.create({
     backgroundColor: "#F1F5F9",
     alignItems: "center",
     justifyContent: "center",
-    marginRight: 10,
   },
   hostSession__absentIndexText_01: {
     fontFamily: FONTS.semiBold,
@@ -1041,16 +1829,6 @@ const styles = StyleSheet.create({
     fontFamily: FONTS.regular,
     fontSize: 12,
     color: COLORS.textMuted,
-  },
-  hostSession__absentTag_01: {
-    backgroundColor: "#FEE2E2",
-    paddingHorizontal: 8,
-    paddingVertical: 3,
-    borderRadius: RADIUS.full,
-  },
-  hostSession__absentTagText_01: {
-    fontFamily: FONTS.bold,
-    fontSize: 11,
-    color: "#DC2626",
+    marginTop: 1,
   },
 });
