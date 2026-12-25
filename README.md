@@ -41,7 +41,7 @@
 
 | STT | Họ và tên | MSSV | Vai trò & Mảng công nghệ phụ trách | GitHub Profile |
 |:---:|:---|:---:|:---|:---|
-| 1 | **Nguyễn Hồng Thiện Nhân** | 2410670 | **Git Manager / Backend API & Database Lead** (`apps/api`, PostgreSQL 18, Prisma 7, Auth/Delegation APIs) | [@ThienNhan0906](https://github.com/ThienNhan0906) |
+| 1 | **Nguyễn Hồng Thiện Nhân** | 2412418 | **Git Manager / Backend API & Database Lead** (`apps/api`, PostgreSQL 18, Prisma 7, Auth/Delegation APIs) | [@ThienNhan0906](https://github.com/ThienNhan0906) |
 | 2 | **Lâm Chí Nguyên** | 2412332 | **Frontend Mobile Lead / Architecture** (`apps/mobile`, Expo SDK 52, Expo Router, Offline Queue, 1-Tap Launch) | [@nieinsaneliterally](https://github.com/nieinsaneliterally) |
 | 3 | **Ngô Võ Gia Minh** | 2412069 | **Mobile UI/UX Design & Frontend Feature Dev** (Figma Design System, Auth UI, Realtime Dashboard, Feedback Modal) | [@MinhGiaVoNgo](https://github.com/MinhGiaVoNgo) |
 | 4 | **Nguyễn Huỳnh Tấn Phát** | 2412585 | **QA / Testing, Geofencing & Hardware Auth** (Hardware UUID Binding, Geofence Haversine, Field Testing, Unit/E2E Tests) | [@phatmmp](https://github.com/phatmmp) |
