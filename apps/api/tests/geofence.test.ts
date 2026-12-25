@@ -81,6 +81,23 @@ test("Anti-Drift & Accuracy: evaluateGeofence flags check-in when GPS accuracy i
   assert.ok(result.reason?.includes("GPS_LOW_ACCURACY"));
 });
 
+test("Geofence Boundary Priority: rejects out-of-bounds check-in even when GPS accuracy is degraded (>100m)", () => {
+  const result = evaluateGeofence({
+    userLat: 10.7825, // ~1.1km away from Building H6
+    userLon: H6_LON,
+    targetLat: H6_LAT,
+    targetLon: H6_LON,
+    radiusMeters: 50,
+    isMocked: false,
+    accuracy: 150,
+  });
+
+  assert.equal(result.isInside, false);
+  assert.equal(result.status, "REJECTED");
+  assert.ok(result.distanceMeters > 50);
+  assert.ok(result.reason?.includes("OUTSIDE_GEOFENCE"));
+});
+
 test("Privacy-First: evaluateGeofence output strips raw GPS coordinates", () => {
   const result = evaluateGeofence({
     userLat: 10.77255,
