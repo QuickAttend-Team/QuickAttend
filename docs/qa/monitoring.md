@@ -16,22 +16,26 @@ Khi đổi DSN, làm mới cache Metro. Ví dụ kiểm tra bundle Android từ 
 
 ## Đọc số liệu
 
+Với bản mobile đã cập nhật, lọc `client` theo `expo_go_android`, `expo_go_ios`, `android`, `ios`, `web` hoặc `other`. Nhãn `android` có thể gồm bản phát triển, nên ghi thêm mã build của APK trong biên bản. Với ngoại lệ JS, `error_kind` phân loại cục bộ thành `splash_hide_unavailable`, `splash_prevent_unavailable` hoặc `other`. Chỉ gửi nhãn cố định. Sự kiện cũ thiếu nhãn này chưa đủ để kết luận nguyên nhân.
+
 Lọc theo tag `metric` và đếm **event**, không đếm nhóm lỗi. Dùng cùng khoảng thời gian và cùng bản thử. Tách `mode:demo` khỏi `mode:live`. Tỷ lệ có mẫu số bằng 0 được ghi là chưa có dữ liệu. Chỉ số đo lượt thao tác, không suy ra số người dùng duy nhất.
 
 | Chỉ số | Cách tính và phạm vi |
 | --- | --- |
-| Mở phiên | `host_session_started` sau thao tác mở màn hình phiên từ mẫu. Hiện là phiên demo. |
-| Điểm danh | `guest_checkin_completed` / `guest_checkin_attempted`. Bắt đầu khi mở hộp xác nhận. Thành công online hiện là mô phỏng. `guest_checkin_queued` chỉ là lưu tạm. |
+| Mở phiên | `host_session_started` với `mode:live` sau khi API xác nhận mở phiên. Loại các lượt xem trước `mode:demo`. Khôi phục phiên cũ không tính là mở mới. |
+| Điểm danh | `guest_checkin_completed` / `guest_checkin_attempted` cho luồng một chạm. Bắt đầu khi mở hộp xác nhận, hoàn tất khi API phản hồi thành công. `guest_checkin_queued` chỉ là lưu tạm. |
 | Rời luồng | `guest_checkin_dropped` với `result:cancelled` khi dùng nút đóng hoặc Back và `result:failed` khi có lỗi. Tắt hẳn ứng dụng có thể không gửi được sự kiện. |
 | Bàn giao | `delegation_created` khi mobile nhận phản hồi API thành công. `delegation_fallback` là nhánh mô phỏng khi gọi API thất bại. |
 | GPS | `gps_result` theo `result` gồm `success`, `denied`, `gps_error`, `mocked`. Lỗi lấy vị trí / tổng số lần gọi GPS. Hiện màn hình tạo mẫu dùng GPS thật. |
-| Đồng bộ | `offline_sync` theo từng lần gửi từng bản ghi. Tỷ lệ `failed` trên tổng lượt gửi, tính cả thử lại. Khi chưa truyền hàm gửi thật, kết quả là demo. |
+| Đồng bộ | Đếm `offline_sync` theo lượt gửi từng bản ghi, kể cả thử lại. Với `mode:live`, `SYNCED` và `ALREADY_CHECKED_IN` tính là thành công. Bị từ chối, lỗi gửi hoặc thiếu xác nhận đều tính là `failed`. Tỷ lệ lỗi bằng số lượt `failed` chia tổng lượt gửi. |
 | Độ ổn định JS | `js_crash` / `app_started` là ước lượng số lỗi JS nghiêm trọng trên mỗi lần khởi động. `js_error` cho các ngoại lệ khác. Không bao gồm crash native, ANR hay force-stop. |
 | HTTP | `api_request` cho phản hồi đã hoàn tất, trừ health và OPTIONS. Đếm `status:4xx` và `status:5xx` riêng trên tổng. Xem `extra.duration_ms` để tính trung vị và p95 thời gian xử lý phía server. |
 | Xác minh vị trí | Lọc `operation:checkin` cho `/api/attendance/verify` hoặc `/api/v1/attendance/check-in`. Đếm `result:outside` trên số lượt xác minh. `OUTSIDE_GEOFENCE` và `MOCK_LOCATION_DETECTED` được ánh xạ ở bộ xử lý lỗi API. |
 | Đồng bộ phía API | Lọc `operation:sync` cho `/api/v1/attendance/sync-offline`. Đếm theo yêu cầu HTTP. Một yêu cầu có thể chứa nhiều bản ghi. |
 
-API hiện chưa có route xác minh điểm danh và đồng bộ. Chỉ tính chỉ số này khi có API thật. Không dùng các 404 hay thời gian chờ giả lập làm bằng chứng. Khi thay luồng demo, chỉ phát `guest_checkin_completed` với `mode:live` sau khi máy chủ xác nhận. Lượt ngoại tuyến và sự kiện trước crash có thể mất do không có bộ đệm native. Kiểm tra giới hạn số event của dự án trước đợt thử.
+Các route điểm danh và đồng bộ hiện có trong [API](../../apps/api/src/modules/attendance/attendance.routes.ts). Đối chiếu phản hồi HTTP với kết quả nghiệp vụ vì một lô HTTP 200 vẫn có thể chứa bản ghi bị từ chối. Lượt ngoại tuyến và sự kiện trước crash có thể mất do không có bộ đệm native. Kiểm tra giới hạn số event của dự án trước đợt thử.
+
+Trước khi nghiệm thu APK, kiểm tra `EXPO_PUBLIC_SENTRY_DSN` trong môi trường build và `SENTRY_DSN` trên máy chủ chạy API. Tệp `.env` cục bộ không xác nhận cấu hình của bản phát hành. Không đưa giá trị thật vào Git hoặc báo cáo.
 
 ## Kiểm tra
 

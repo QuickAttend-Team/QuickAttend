@@ -15,17 +15,20 @@ interface PersistedSessionMeta {
 }
 
 async function saveToken(token: string | null): Promise<void> {
-  try {
-    if (Platform.OS !== "web") {
+  if (Platform.OS !== "web") {
+    let saved = false;
+    try {
       if (token) {
         await SecureStore.setItemAsync(AUTH_TOKEN_KEY, token);
       } else {
         await SecureStore.deleteItemAsync(AUTH_TOKEN_KEY);
       }
-      return;
+      saved = true;
+    } catch {
+      // Fall back to AsyncStorage if SecureStore is unavailable.
     }
-  } catch {
-    // Fall back to AsyncStorage if SecureStore is unavailable
+    // Do not let an old fallback token reappear after logout.
+    if (saved) return AsyncStorage.removeItem(AUTH_TOKEN_KEY);
   }
 
   if (token) {
@@ -169,9 +172,13 @@ export const useSessionStore = create<SessionState>((set, get) => ({
   },
 
   setActiveSession: (activeSessionId, endsAt) => {
-    const nextEndsAt = activeSessionId ? (endsAt !== undefined ? endsAt : get().activeSessionEndsAt) : null;
-    set({ activeSessionId, activeSessionEndsAt: nextEndsAt });
+    const previous = get();
+    const sameSession = activeSessionId === previous.activeSessionId;
+    const previousEnd = sameSession ? previous.activeSessionEndsAt : null;
+    const nextEndsAt = endsAt === undefined ? previousEnd : endsAt;
+    const activeSessionEndsAt = activeSessionId ? nextEndsAt : null;
+    set({ activeSessionId, activeSessionEndsAt });
     const { userRole, user } = get();
-    void saveMeta({ userRole, user, activeSessionId, activeSessionEndsAt: nextEndsAt });
+    void saveMeta({ userRole, user, activeSessionId, activeSessionEndsAt });
   },
 }));

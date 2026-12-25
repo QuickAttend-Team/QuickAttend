@@ -16,6 +16,8 @@ import { loginSchema } from "@quickattend/contracts";
 import { getHardwareDeviceIdentifier } from "../../src/services/deviceBinding";
 import { ApiClientError, authApi, sessionsApi } from "../../src/services/realtimeApi";
 import { useSessionStore } from "../../src/stores/sessionStore";
+import { isRecoverableHostSession } from "../../src/utils/sessionRecovery";
+import { getPendingCloseSessionId } from "../../src/services/pendingSessionClose";
 import { useRealtimeNetworkSync } from "../../src/hooks/useRealtimeNetworkSync";
 import { OfflineBanner } from "../../src/components/AppStateViews";
 import { FONTS, COLORS, RADIUS } from "../../src/theme/typography";
@@ -98,12 +100,14 @@ export default function LoginScreen() {
       // Host / Admin: check if there is already an active session to recover seamlessly
       try {
         const { activeSession } = await sessionsApi.getActiveForHost(response.token);
-        if (activeSession) {
-          setActiveSession(activeSession.id);
+        if (activeSession && isRecoverableHostSession(activeSession, await getPendingCloseSessionId())) {
+          setActiveSession(activeSession.id, activeSession.endsAt);
           router.replace({
             pathname: "/(host)/session",
             params: {
               sessionId: String(activeSession.id),
+              endsAt: activeSession.endsAt,
+              sessionCode: activeSession.sessionCode,
               title: activeSession.title,
               roomName: activeSession.roomName,
               duration: String(activeSession.durationMinutes),

@@ -218,6 +218,7 @@ export default function HostDashboardScreen() {
           receiverEmail: email,
           durationHours: hours,
         });
+        track("delegation_created", { mode: "live" });
         await loadHostData(true);
         Alert.alert(
           "Ủy quyền thành công",

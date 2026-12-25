@@ -150,4 +150,4 @@ export const heartbeatSchema = z.object({
 });
 export type HeartbeatInput = z.infer<typeof heartbeatSchema>;
 
-export * from "./sessionRecovery.js";
+export * from "./sessionRecovery.ts";

@@ -50,13 +50,14 @@ jobs:
       - name: Typecheck
         run: pnpm typecheck
 
-      - name: Run unit and HTTP tests
+      - name: Run API and mobile regression tests
         env:
           NODE_ENV: test
         shell: bash
         run: |
           set -o pipefail
           pnpm test 2>&1 | tee test-results.log
+          pnpm --filter @quickattend/api test:postgres 2>&1 | tee -a test-results.log
 
       - name: Save test evidence
         if: always()
@@ -68,3 +69,6 @@ jobs:
 
       - name: Build contracts and API
         run: pnpm build
+
+      - name: Bundle Android with Metro
+        run: pnpm --filter @quickattend/mobile exec expo export --platform android --output-dir dist/qa-android

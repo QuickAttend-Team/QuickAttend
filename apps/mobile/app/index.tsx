@@ -42,16 +42,7 @@ export default function HomeScreen() {
           await setAuthSession(persisted.token, profile);
           role = profile.role === "ROLE_GUEST" ? "ROLE_GUEST" : "ROLE_HOST";
         } catch (err) {
-          if (err instanceof ApiClientError && (err.status === 401 || err.status === 403)) {
-            await clearSession();
-            if (mounted) {
-              router.replace({
-                pathname: "/(auth)/login",
-                params: { reason: "session_expired" },
-              });
-            }
-            return;
-          }
+          if (!(err instanceof ApiClientError && err.isNetworkError)) throw err;
           // Offline fallback: keep persisted role so user can still access offline queue / UI
         }
 
@@ -82,7 +73,9 @@ export default function HomeScreen() {
               });
               return;
             }
-          } catch {
+          } catch (err) {
+            if (!mounted) return;
+            if (!(err instanceof ApiClientError && err.isNetworkError)) throw err;
             // Offline fallback: only reopen persisted session if not closed/expired
             if (
               isPersistedSessionStillValid(
@@ -113,7 +106,19 @@ export default function HomeScreen() {
         }
 
         setCheckingSession(false);
-      } catch {
+      } catch (err) {
+        if (!mounted) return;
+        // Either request can reject a token, even after a successful profile lookup.
+        if (err instanceof ApiClientError && (err.status === 401 || err.status === 403)) {
+          await clearSession();
+          if (mounted) {
+            router.replace({
+              pathname: "/(auth)/login",
+              params: { reason: "session_expired" },
+            });
+          }
+          return;
+        }
         if (mounted) setCheckingSession(false);
       }
     }
