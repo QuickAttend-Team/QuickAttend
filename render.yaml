@@ -21,3 +21,5 @@ services:
         sync: false
       - key: JWT_SECRET
         generateValue: true
+      - key: SENTRY_DSN
+        sync: false
