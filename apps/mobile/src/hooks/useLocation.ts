@@ -24,6 +24,7 @@ export function useLocation() {
       if (status !== "granted") {
         track("gps_result", { result: "denied" });
         const msg = "Ứng dụng cần quyền vị trí để xác thực phạm vi phòng học.";
+        setCoords(null);
         setError(msg);
         setLoading(false);
         return null;
@@ -68,6 +69,7 @@ export function useLocation() {
     } catch (err) {
       track("gps_result", { result: "gps_error" });
       const msg = err instanceof Error ? err.message : "Không lấy được vị trí GPS";
+      setCoords(null);
       setError(msg);
       setLoading(false);
       return null;

@@ -1,4 +1,4 @@
-import React, { useState, useCallback } from "react";
+import React, { useState, useCallback, useRef } from "react";
 import {
   View,
   Text,
@@ -21,8 +21,8 @@ import {
   EmptyStateView,
   ErrorStateView,
 } from "../../src/components/AppStateViews";
+import { EDU_EMAIL_REGEX } from "@quickattend/contracts";
 import { useRealtimeNetworkSync } from "../../src/hooks/useRealtimeNetworkSync";
-import { delegationService } from "../../src/services/delegationService";
 import {
   ApiClientError,
   delegationsApi,
@@ -68,6 +68,7 @@ export default function HostDashboardScreen() {
   const [isRefreshing, setIsRefreshing] = useState(false);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [startingTemplateId, setStartingTemplateId] = useState<number | null>(null);
+  const isStartingRef = useRef(false);
 
   const [isDelegationOpen, setIsDelegationOpen] = useState(false);
   const [selectedTemplate, setSelectedTemplate] = useState<{ id: number; title: string } | null>(
@@ -151,7 +152,8 @@ export default function HostDashboardScreen() {
   };
 
   const handleStartLiveSession = async (templateId: number, fallbackTitle: string) => {
-    if (!token) return;
+    if (!token || isStartingRef.current) return;
+    isStartingRef.current = true;
     setStartingTemplateId(templateId);
     try {
       const started = await sessionsApi.start(token, { templateId });
@@ -187,6 +189,7 @@ export default function HostDashboardScreen() {
         );
       }
     } finally {
+      isStartingRef.current = false;
       setStartingTemplateId(null);
     }
   };
@@ -210,12 +213,13 @@ export default function HostDashboardScreen() {
 
   const handleDelegateConfirm = async (email: string, hours: number) => {
     if (!selectedTemplate) return;
+    const cleanEmail = email.trim().toLowerCase();
 
     try {
       if (token) {
         const created = await delegationsApi.create(token, {
           templateId: selectedTemplate.id,
-          receiverEmail: email,
+          receiverEmail: cleanEmail,
           durationHours: hours,
         });
         track("delegation_created", { mode: "live" });
@@ -225,15 +229,13 @@ export default function HostDashboardScreen() {
           `Đã bàn giao quyền quản lý ca học "${selectedTemplate.title}" cho giảng viên ${created.receiverEmail} trong ${hours} giờ.`
         );
       } else {
-        const response = await delegationService.delegate({
-          templateId: selectedTemplate.id,
-          receiverEmail: email,
-          durationHours: hours,
-        });
-        delegateTemplate(selectedTemplate.id, response.receiverEmail, hours);
+        if (!EDU_EMAIL_REGEX.test(cleanEmail)) {
+          throw new Error("Email giảng viên phải thuộc tên miền trường đại học (.edu hoặc .edu.vn)");
+        }
+        delegateTemplate(selectedTemplate.id, cleanEmail, hours);
         Alert.alert(
-          "Ủy quyền thành công",
-          `Đã bàn giao quyền quản lý ca học "${selectedTemplate.title}" cho giảng viên ${response.receiverEmail} trong ${hours} giờ.`
+          "Ủy quyền mô phỏng",
+          `Đã mô phỏng bàn giao ca học "${selectedTemplate.title}" cho ${cleanEmail} trong ${hours} giờ (chế độ xem trước).`
         );
       }
     } catch (err) {
