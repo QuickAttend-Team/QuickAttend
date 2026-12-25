@@ -125,23 +125,23 @@ export function evaluateGeofence(params: GeofenceEvaluationParams): GeofenceEval
     radiusMeters
   );
 
-  // 4. Check for high GPS inaccuracy (indoor GPS drift threshold, e.g. accuracy > 100m)
-  if (accuracy !== undefined && accuracy !== null && accuracy > 100) {
-    return {
-      isInside,
-      distanceMeters,
-      status: "FLAGGED",
-      reason: `GPS_LOW_ACCURACY: Tín hiệu GPS không ổn định (độ lệch ${accuracy}m), ca học cần đối soát lại.`,
-    };
-  }
-
-  // 5. Final Geofence boundary determination
+  // 4. Strictly reject check-ins outside the configured geofence radius (even when GPS accuracy is degraded)
   if (!isInside) {
     return {
       isInside: false,
       distanceMeters,
       status: "REJECTED",
       reason: `OUTSIDE_GEOFENCE: Bạn cách phòng học ${distanceMeters}m (vượt quá bán kính cho phép ${radiusMeters}m).`,
+    };
+  }
+
+  // 5. Flag in-range check-ins with high GPS inaccuracy (indoor GPS drift threshold, e.g. accuracy > 100m)
+  if (accuracy !== undefined && accuracy !== null && accuracy > 100) {
+    return {
+      isInside: true,
+      distanceMeters,
+      status: "FLAGGED",
+      reason: `GPS_LOW_ACCURACY: Tín hiệu GPS không ổn định (độ lệch ${accuracy}m), ca học cần đối soát lại.`,
     };
   }
 
