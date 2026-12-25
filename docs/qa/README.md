@@ -1,8 +1,10 @@
 # Báo cáo kiểm thử và giám sát QuickAttend
 
+**Thử nghiệm người dùng** · [Kịch bản cho 3 người](68-kich-ban.md) · [Phiếu phản hồi](68-phan-hoi.md) · [Phân tích sơ bộ và bảng tổng hợp](69-danh-gia.md)
+
 **Milestone 3 · 24–25/12/2026 · Expo Go SDK 52 · UTC+7**
 
-**[Điểm danh GPS ngày 25/12](geofence-2026-12-25.md)** · Hai phiên trên Expo Go cho kết quả đúng khi đứng ngoài và trong vùng. 81/81 kiểm thử API và mobile cùng 8/8 kịch bản PostgreSQL đạt cục bộ sau khi sửa trạng thái phiên bị từ chối. Chờ kiểm tra lại trên máy chủ đã triển khai và APK độc lập.
+**[Điểm danh GPS và kiểm tra lại sau #82](geofence-2026-12-25.md)** · Hai phiên trên Expo Go cho kết quả đúng khi đứng ngoài và trong vùng. 82/82 kiểm thử API và mobile cùng 9/9 kịch bản PostgreSQL đạt cục bộ. Chờ kiểm tra lại trên máy chủ đã triển khai và APK độc lập.
 
 **[Kiểm tra lại ngày 25/12](retest-2026-12-25.md)** · Người thử xác nhận **#73 và #74 đều đạt trên điện thoại Android qua Expo Go**. [72/72 kiểm thử cục bộ đạt](test-results-2026-12-25.md), gồm 55 ca API và 17 ca mobile. Còn chờ nghiệm thu APK độc lập.
 

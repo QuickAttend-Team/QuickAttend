@@ -129,6 +129,7 @@ test("attendance API with PostgreSQL", async (t) => {
   await t.test("outside and mocked locations do not mark the guest present or block retry", async () => {
     for (const [extra, code] of [
       [{ latitude: 11 }, "OUTSIDE_GEOFENCE"],
+      [{ latitude: 10.001, accuracy: 150 }, "OUTSIDE_GEOFENCE"],
       [{ isMocked: true }, "MOCK_LOCATION_DETECTED"],
     ] as const) {
       const error = await call("/attendance/check-in", guest, { ...input, ...extra }, 400);
@@ -151,6 +152,27 @@ test("attendance API with PostgreSQL", async (t) => {
     await call(`/sessions/${session.id}/close`, host, {});
     assert.equal((await call("/sessions/active", host)).activeSession, null);
     assert.equal((await call("/attendance/check-in", guest, input, 409)).code, "SESSION_CLOSED");
+  });
+
+  await t.test("poor accuracy never admits an out-of-range offline record", async () => {
+    const next = await open();
+    const record = {
+      ...input, sessionId: next.id, latitude: 10.001, accuracy: 150,
+      isOfflineSync: true, clientTimestamp: new Date().toISOString(),
+    };
+    const batch = await call("/attendance/sync-offline", guest, { records: [record] });
+    assert.equal(batch.syncedCount, 0);
+    assert.equal(batch.rejectedCount, 1);
+    assert.equal(batch.results[0].outcome, "REJECTED");
+    assert.equal(batch.results[0].code, "OUTSIDE_GEOFENCE");
+    const [current] = (await call("/sessions/active?sessionCode=" + next.sessionCode, guest)).sessions;
+    assert.equal(current.myAttendanceStatus, "REJECTED");
+    assert.equal(current.alreadyCheckedIn, false);
+    const roster = await call(`/sessions/${next.id}/attendances`, host);
+    assert.equal(roster.summary.validCount, 0);
+    const retry = await call("/attendance/check-in", guest, { ...input, sessionId: next.id }, 201);
+    assert.equal(retry.record.status, "VALID");
+    await call(`/sessions/${next.id}/close`, host, {});
   });
 
   await t.test("replaying a confirmed offline batch leaves one persisted attendance", async () => {
@@ -199,7 +221,7 @@ test("attendance API with PostgreSQL", async (t) => {
       assert.ok(checks.some(event => event.tags.result === outcome), outcome);
     }
     assert.ok(checks.every(event => Number.isInteger(event.extra.duration_ms) && event.extra.duration_ms >= 0));
-    assert.equal(events.filter(event => event.tags.operation === "sync").length, 2);
+    assert.equal(events.filter(event => event.tags.operation === "sync").length, 3);
     const telemetry = JSON.stringify(events);
     assert.doesNotMatch(telemetry, /example\.edu|deviceUuid|latitude|longitude|sessionCode|authorization/i);
     for (const privateValue of [guest, host, deviceUuid]) assert.ok(!telemetry.includes(privateValue));
