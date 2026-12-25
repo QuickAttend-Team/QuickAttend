@@ -40,6 +40,7 @@ export default function RootLayout() {
       >
         <Stack.Screen name="index" options={{ title: "QuickAttend" }} />
         <Stack.Screen name="(auth)/login" options={{ title: "Đăng nhập" }} />
+        <Stack.Screen name="(auth)/register" options={{ title: "Đăng ký" }} />
         <Stack.Screen name="(host)/index" options={{ headerShown: false }} />
         <Stack.Screen name="(host)/create-template" options={{ headerShown: false }} />
         <Stack.Screen name="(host)/session" options={{ headerShown: false }} />

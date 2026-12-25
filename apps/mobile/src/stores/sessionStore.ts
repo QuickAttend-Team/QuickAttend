@@ -1,19 +1,163 @@
 import { create } from "zustand";
+import AsyncStorage from "@react-native-async-storage/async-storage";
+import * as SecureStore from "expo-secure-store";
+import { Platform } from "react-native";
+import type { AuthUserProfile } from "../services/realtimeApi";
+
+const AUTH_TOKEN_KEY = "quickattend_auth_token_v1";
+const AUTH_META_KEY = "@quickattend:auth_session_meta_v1";
+
+interface PersistedSessionMeta {
+  userRole: "ROLE_HOST" | "ROLE_GUEST" | null;
+  user: AuthUserProfile | null;
+  activeSessionId: number | null;
+}
+
+async function saveToken(token: string | null): Promise<void> {
+  try {
+    if (Platform.OS !== "web") {
+      if (token) {
+        await SecureStore.setItemAsync(AUTH_TOKEN_KEY, token);
+      } else {
+        await SecureStore.deleteItemAsync(AUTH_TOKEN_KEY);
+      }
+      return;
+    }
+  } catch {
+    // Fall back to AsyncStorage if SecureStore is unavailable
+  }
+
+  if (token) {
+    await AsyncStorage.setItem(AUTH_TOKEN_KEY, token);
+  } else {
+    await AsyncStorage.removeItem(AUTH_TOKEN_KEY);
+  }
+}
+
+async function readToken(): Promise<string | null> {
+  try {
+    if (Platform.OS !== "web") {
+      const value = await SecureStore.getItemAsync(AUTH_TOKEN_KEY);
+      if (value) return value;
+    }
+  } catch {
+    // Fall back to AsyncStorage
+  }
+
+  try {
+    return await AsyncStorage.getItem(AUTH_TOKEN_KEY);
+  } catch {
+    return null;
+  }
+}
+
+async function saveMeta(meta: PersistedSessionMeta): Promise<void> {
+  try {
+    await AsyncStorage.setItem(AUTH_META_KEY, JSON.stringify(meta));
+  } catch {
+    // Non-fatal persistence warning
+  }
+}
+
+async function readMeta(): Promise<PersistedSessionMeta | null> {
+  try {
+    const raw = await AsyncStorage.getItem(AUTH_META_KEY);
+    if (!raw) return null;
+    return JSON.parse(raw) as PersistedSessionMeta;
+  } catch {
+    return null;
+  }
+}
 
 export interface SessionState {
   token: string | null;
   userRole: "ROLE_HOST" | "ROLE_GUEST" | null;
+  user: AuthUserProfile | null;
   activeSessionId: number | null;
+  isHydrated: boolean;
   setAuth: (token: string, role: "ROLE_HOST" | "ROLE_GUEST") => void;
+  setAuthSession: (token: string, user: AuthUserProfile) => Promise<void>;
+  hydrateSession: () => Promise<{ token: string | null; userRole: "ROLE_HOST" | "ROLE_GUEST" | null; activeSessionId: number | null }>;
   logout: () => void;
+  clearSession: () => Promise<void>;
   setActiveSession: (id: number | null) => void;
 }
 
-export const useSessionStore = create<SessionState>((set) => ({
+export const useSessionStore = create<SessionState>((set, get) => ({
   token: null,
   userRole: null,
+  user: null,
   activeSessionId: null,
-  setAuth: (token, userRole) => set({ token, userRole }),
-  logout: () => set({ token: null, userRole: null, activeSessionId: null }),
-  setActiveSession: (activeSessionId) => set({ activeSessionId }),
+  isHydrated: false,
+
+  setAuth: (token, userRole) => {
+    set({ token, userRole });
+    void saveToken(token);
+    void saveMeta({
+      userRole,
+      user: get().user,
+      activeSessionId: get().activeSessionId,
+    });
+  },
+
+  setAuthSession: async (token, user) => {
+    const normalizedRole: "ROLE_HOST" | "ROLE_GUEST" =
+      user.role === "ROLE_GUEST" ? "ROLE_GUEST" : "ROLE_HOST";
+    set({
+      token,
+      userRole: normalizedRole,
+      user,
+      isHydrated: true,
+    });
+    await Promise.all([
+      saveToken(token),
+      saveMeta({
+        userRole: normalizedRole,
+        user,
+        activeSessionId: get().activeSessionId,
+      }),
+    ]);
+  },
+
+  hydrateSession: async () => {
+    const [token, meta] = await Promise.all([readToken(), readMeta()]);
+    if (!token) {
+      set({
+        token: null,
+        userRole: null,
+        user: null,
+        activeSessionId: null,
+        isHydrated: true,
+      });
+      return { token: null, userRole: null, activeSessionId: null };
+    }
+
+    const userRole = meta?.userRole ?? null;
+    const activeSessionId = meta?.activeSessionId ?? null;
+    set({
+      token,
+      userRole,
+      user: meta?.user ?? null,
+      activeSessionId,
+      isHydrated: true,
+    });
+    return { token, userRole, activeSessionId };
+  },
+
+  logout: () => {
+    set({ token: null, userRole: null, user: null, activeSessionId: null });
+    void saveToken(null);
+    void AsyncStorage.removeItem(AUTH_META_KEY);
+  },
+
+  clearSession: async () => {
+    set({ token: null, userRole: null, user: null, activeSessionId: null });
+    await Promise.all([saveToken(null), AsyncStorage.removeItem(AUTH_META_KEY)]);
+  },
+
+  setActiveSession: (activeSessionId) => {
+    set({ activeSessionId });
+    const { userRole, user } = get();
+    void saveMeta({ userRole, user, activeSessionId });
+  },
 }));

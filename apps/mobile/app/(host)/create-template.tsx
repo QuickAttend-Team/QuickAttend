@@ -8,35 +8,47 @@ import {
   ScrollView,
   Switch,
   ActivityIndicator,
+  Linking,
 } from "react-native";
 import { useRouter } from "expo-router";
 import { Ionicons, MaterialCommunityIcons } from "@expo/vector-icons";
 import { useLocation } from "../../src/hooks/useLocation";
+import { useRealtimeNetworkSync } from "../../src/hooks/useRealtimeNetworkSync";
 import { useTemplateStore } from "../../src/stores/templateStore";
+import { useSessionStore } from "../../src/stores/sessionStore";
+import { templatesApi } from "../../src/services/realtimeApi";
 import { CustomAlertModal } from "../../src/components/CustomAlertModal";
+import { OfflineBanner } from "../../src/components/AppStateViews";
 import { FONTS, COLORS, RADIUS } from "../../src/theme/typography";
 
 export default function CreateTemplateScreen() {
   const router = useRouter();
   const { getCurrentLocation, loading: locationLoading } = useLocation();
   const addTemplate = useTemplateStore((state) => state.addTemplate);
+  const token = useSessionStore((state) => state.token);
+  const { isOnline } = useRealtimeNetworkSync(null);
 
-  const [title, setTitle] = useState("Lập trình Mobile – IT001");
-  const [roomName, setRoomName] = useState("Phòng A201 (Cơ sở 1)");
+  const [title, setTitle] = useState("Phát triển Ứng dụng Di động - CO3043");
+  const [roomName, setRoomName] = useState("Phòng H6-602");
   const [radiusMeters, setRadiusMeters] = useState<20 | 50 | 100>(50);
   const [coords, setCoords] = useState<{ latitude: number; longitude: number } | null>({
-    latitude: 10.76262,
-    longitude: 106.682,
+    latitude: 10.7725,
+    longitude: 106.6578,
   });
-  const [locationName, setLocationName] = useState("Giảng đường A");
+  const [locationName, setLocationName] = useState("Cơ sở Lý Thường Kiệt");
   const [requireRealtimeGps, setRequireRealtimeGps] = useState(true);
   const [lockDevice, setLockDevice] = useState(true);
-  const [durationMinutes, setDurationMinutes] = useState(10);
+  const [durationMinutes, setDurationMinutes] = useState(15);
+  const [isSaving, setIsSaving] = useState(false);
+  const [titleError, setTitleError] = useState<string | null>(null);
+  const [roomError, setRoomError] = useState<string | null>(null);
   const [alertConfig, setAlertConfig] = useState<{
     visible: boolean;
     title: string;
     message: string;
     type: "success" | "warning" | "danger" | "info";
+    confirmText?: string;
+    cancelText?: string;
     onConfirm?: () => void;
   }>({
     visible: false,
@@ -49,38 +61,99 @@ export default function CreateTemplateScreen() {
     const loc = await getCurrentLocation();
     if (loc) {
       setCoords({
-        latitude: parseFloat(loc.latitude.toFixed(5)),
-        longitude: parseFloat(loc.longitude.toFixed(5)),
+        latitude: parseFloat(loc.latitude.toFixed(6)),
+        longitude: parseFloat(loc.longitude.toFixed(6)),
       });
-      setLocationName("Tọa độ thiết bị");
+      setLocationName("Tọa độ thiết bị hiện tại");
     } else {
       setAlertConfig({
         visible: true,
-        title: "Lỗi vị trí",
-        message: "Không thể truy cập GPS. Vui lòng cấp quyền định vị trong cài đặt.",
+        title: "Lỗi vị trí GPS",
+        message:
+          "Không thể truy cập GPS. Vui lòng bật Dịch vụ Vị trí và cấp quyền định vị cho ứng dụng trong Cài đặt.",
         type: "warning",
+        confirmText: "Mở Cài đặt",
+        cancelText: "Đóng",
+        onConfirm: () => {
+          setAlertConfig((prev) => ({ ...prev, visible: false }));
+          void Linking.openSettings();
+        },
       });
     }
   };
 
-  const handleSaveTemplate = () => {
-    if (!title.trim() || !roomName.trim()) {
-      setAlertConfig({
-        visible: true,
-        title: "Thiếu thông tin",
-        message: "Vui lòng nhập tên môn học và phòng học.",
-        type: "warning",
-      });
+  const handleSaveTemplate = async () => {
+    const cleanTitle = title.trim();
+    const cleanRoom = roomName.trim();
+    let hasError = false;
+
+    if (cleanTitle.length < 3) {
+      setTitleError("Tên môn học / ca học phải có ít nhất 3 ký tự.");
+      hasError = true;
+    } else {
+      setTitleError(null);
+    }
+
+    if (cleanRoom.length < 2) {
+      setRoomError("Tên phòng học phải có ít nhất 2 ký tự.");
+      hasError = true;
+    } else {
+      setRoomError(null);
+    }
+
+    if (hasError) return;
+
+    const payload = {
+      title: cleanTitle,
+      roomName: cleanRoom,
+      latitude: coords?.latitude ?? 10.7725,
+      longitude: coords?.longitude ?? 106.6578,
+      radiusMeters,
+      durationMinutes,
+    };
+
+    if (token) {
+      if (!isOnline) {
+        setAlertConfig({
+          visible: true,
+          title: "Đang ngoại tuyến",
+          message: "Cần kết nối mạng để lưu mẫu ca học lên cơ sở dữ liệu.",
+          type: "warning",
+          confirmText: "Đóng",
+        });
+        return;
+      }
+
+      setIsSaving(true);
+      try {
+        await templatesApi.create(token, payload);
+        setAlertConfig({
+          visible: true,
+          title: "Lưu thành công",
+          message: "Đã lưu cấu hình mẫu điểm danh lên cơ sở dữ liệu!",
+          type: "success",
+          confirmText: "Hoàn tất",
+          onConfirm: () => {
+            setAlertConfig((prev) => ({ ...prev, visible: false }));
+            router.back();
+          },
+        });
+      } catch (err) {
+        setAlertConfig({
+          visible: true,
+          title: "Lưu mẫu thất bại",
+          message: err instanceof Error ? err.message : "Vui lòng kiểm tra lại thông tin và thử lại.",
+          type: "danger",
+          confirmText: "Đóng",
+        });
+      } finally {
+        setIsSaving(false);
+      }
       return;
     }
 
     addTemplate({
-      title: title.trim(),
-      roomName: roomName.trim(),
-      latitude: coords?.latitude ?? 10.76262,
-      longitude: coords?.longitude ?? 106.682,
-      radiusMeters,
-      durationMinutes,
+      ...payload,
       requireRealtimeGps,
       lockDevice,
     });
@@ -90,6 +163,7 @@ export default function CreateTemplateScreen() {
       title: "Thành công",
       message: "Đã lưu cấu hình mẫu điểm danh mới!",
       type: "success",
+      confirmText: "OK",
       onConfirm: () => {
         setAlertConfig((prev) => ({ ...prev, visible: false }));
         router.back();
@@ -111,46 +185,53 @@ export default function CreateTemplateScreen() {
 
         <View style={styles.hostTemplate__headerTitleGroup_01}>
           <Text style={styles.hostTemplate__headerTitle_01}>Cấu hình mẫu điểm danh</Text>
-          <Text style={styles.hostTemplate__headerSubtitle_01}>Tùy chỉnh thông số</Text>
+          <Text style={styles.hostTemplate__headerSubtitle_01}>Tùy chỉnh thông số phòng học & GPS</Text>
         </View>
-
-        <TouchableOpacity style={styles.hostTemplate__menuButton_01}>
-          <Ionicons name="ellipsis-vertical" size={20} color={COLORS.textMuted} />
-        </TouchableOpacity>
       </View>
 
       <ScrollView
         contentContainerStyle={styles.hostTemplate__scrollContent_01}
         showsVerticalScrollIndicator={false}
+        keyboardShouldPersistTaps="handled"
       >
-        {/* Card 1: Môn học (Editable) */}
-        <View style={styles.hostTemplate__card_01}>
-          <Text style={styles.hostTemplate__cardLabel_01}>MÔN HỌC</Text>
+        <OfflineBanner isOnline={isOnline} />
+
+        {/* Card 1: Môn học */}
+        <View style={[styles.hostTemplate__card_01, titleError ? styles.cardErrorBorder : null]}>
+          <Text style={styles.hostTemplate__cardLabel_01}>MÔN HỌC *</Text>
           <View style={styles.hostTemplate__cardInputRow_01}>
             <TextInput
               style={styles.hostTemplate__cardInput_01}
               value={title}
-              onChangeText={setTitle}
-              placeholder="VD: Lập trình Mobile – IT001"
+              onChangeText={(text) => {
+                setTitle(text);
+                if (titleError) setTitleError(null);
+              }}
+              placeholder="VD: Phát triển Ứng dụng Di động - CO3043"
               placeholderTextColor={COLORS.textSubtle}
             />
             <Ionicons name="school-outline" size={22} color={COLORS.textSubtle} />
           </View>
+          {titleError ? <Text style={styles.inlineError}>{titleError}</Text> : null}
         </View>
 
-        {/* Card 2: Phòng học / Địa điểm (Editable) */}
-        <View style={styles.hostTemplate__card_02}>
-          <Text style={styles.hostTemplate__cardLabel_02}>PHÒNG HỌC / ĐỊA ĐIỂM</Text>
+        {/* Card 2: Phòng học / Địa điểm */}
+        <View style={[styles.hostTemplate__card_02, roomError ? styles.cardErrorBorder : null]}>
+          <Text style={styles.hostTemplate__cardLabel_02}>PHÒNG HỌC / ĐỊA ĐIỂM *</Text>
           <View style={styles.hostTemplate__cardInputRow_02}>
             <TextInput
               style={styles.hostTemplate__cardInput_02}
               value={roomName}
-              onChangeText={setRoomName}
-              placeholder="VD: Phòng A201 (Cơ sở 1)"
+              onChangeText={(text) => {
+                setRoomName(text);
+                if (roomError) setRoomError(null);
+              }}
+              placeholder="VD: Phòng H6-602"
               placeholderTextColor={COLORS.textSubtle}
             />
             <MaterialCommunityIcons name="door-sliding" size={22} color={COLORS.textSubtle} />
           </View>
+          {roomError ? <Text style={styles.inlineError}>{roomError}</Text> : null}
         </View>
 
         {/* Card 3: Bán kính định vị GPS */}
@@ -162,67 +243,39 @@ export default function CreateTemplateScreen() {
             <Text style={styles.hostTemplate__cardHeading_01}>Bán kính định vị GPS</Text>
           </View>
 
-          {/* GPS Radius Pills */}
           <View style={styles.hostTemplate__pillsRow_01}>
-            <TouchableOpacity
-              style={[
-                styles.hostTemplate__pill_01,
-                radiusMeters === 20 ? styles.hostTemplate__pillActive_01 : styles.hostTemplate__pillInactive_01,
-              ]}
-              onPress={() => setRadiusMeters(20)}
-            >
-              <Text
-                style={[
-                  styles.hostTemplate__pillText_01,
-                  radiusMeters === 20 ? styles.hostTemplate__pillTextActive_01 : styles.hostTemplate__pillTextInactive_01,
-                ]}
-              >
-                20m
-              </Text>
-            </TouchableOpacity>
-
-            <TouchableOpacity
-              style={[
-                styles.hostTemplate__pill_01,
-                radiusMeters === 50 ? styles.hostTemplate__pillActive_01 : styles.hostTemplate__pillInactive_01,
-              ]}
-              onPress={() => setRadiusMeters(50)}
-            >
-              {radiusMeters === 50 && (
-                <Ionicons name="checkmark" size={14} color="#FFFFFF" style={{ marginRight: 4 }} />
-              )}
-              <Text
-                style={[
-                  styles.hostTemplate__pillText_01,
-                  radiusMeters === 50 ? styles.hostTemplate__pillTextActive_01 : styles.hostTemplate__pillTextInactive_01,
-                ]}
-              >
-                50m (Khuyên dùng)
-              </Text>
-            </TouchableOpacity>
-
-            <TouchableOpacity
-              style={[
-                styles.hostTemplate__pill_01,
-                radiusMeters === 100 ? styles.hostTemplate__pillActive_01 : styles.hostTemplate__pillInactive_01,
-              ]}
-              onPress={() => setRadiusMeters(100)}
-            >
-              <Text
-                style={[
-                  styles.hostTemplate__pillText_01,
-                  radiusMeters === 100 ? styles.hostTemplate__pillTextActive_01 : styles.hostTemplate__pillTextInactive_01,
-                ]}
-              >
-                100m
-              </Text>
-            </TouchableOpacity>
+            {([20, 50, 100] as const).map((radius) => {
+              const selected = radiusMeters === radius;
+              return (
+                <TouchableOpacity
+                  key={radius}
+                  style={[
+                    styles.hostTemplate__pill_01,
+                    selected ? styles.hostTemplate__pillActive_01 : styles.hostTemplate__pillInactive_01,
+                  ]}
+                  onPress={() => setRadiusMeters(radius)}
+                >
+                  {selected ? (
+                    <Ionicons name="checkmark" size={14} color="#FFFFFF" style={{ marginRight: 4 }} />
+                  ) : null}
+                  <Text
+                    style={[
+                      styles.hostTemplate__pillText_01,
+                      selected
+                        ? styles.hostTemplate__pillTextActive_01
+                        : styles.hostTemplate__pillTextInactive_01,
+                    ]}
+                  >
+                    {radius === 50 ? "50m (Khuyên dùng)" : `${radius}m`}
+                  </Text>
+                </TouchableOpacity>
+              );
+            })}
           </View>
 
-          {/* Action: Lấy tọa độ vị trí hiện tại của tôi */}
           <TouchableOpacity
             style={styles.hostTemplate__gpsButton_01}
-            onPress={handleFetchCurrentLocation}
+            onPress={() => void handleFetchCurrentLocation()}
             disabled={locationLoading}
           >
             {locationLoading ? (
@@ -242,24 +295,21 @@ export default function CreateTemplateScreen() {
             )}
           </TouchableOpacity>
 
-          {/* Coordinate Pill Chip */}
           <View style={styles.hostTemplate__coordChip_01}>
             <View style={styles.hostTemplate__greenDot_01} />
-            <Text style={styles.hostTemplate__coordText_01} numberOfLines={1}>
+            <Text style={styles.hostTemplate__coordText_01} numberOfLines={2}>
               <Text style={{ fontFamily: FONTS.semiBold, color: COLORS.textDark }}>Tọa độ: </Text>
-              {locationName} ({coords ? `${coords.latitude}° N, ${coords.longitude}` : "Chưa xác định"})
+              {locationName} ({coords ? `${coords.latitude}° N, ${coords.longitude}° E` : "Chưa xác định"})
             </Text>
           </View>
         </View>
 
         {/* Section Header: YÊU CẦU XÁC THỰC BỔ SUNG */}
         <View style={styles.hostTemplate__sectionWrap_01}>
-          <Text style={styles.hostTemplate__sectionLabel_01}>YÊU CẦU XÁC THỰC BỔ SUNG</Text>
+          <Text style={styles.hostTemplate__sectionLabel_01}>YÊU CẦU XÁC THỰC & THỜI LƯỢNG</Text>
         </View>
 
-        {/* Card 4: Switch Toggles & Session Time */}
         <View style={styles.hostTemplate__cardBox_02}>
-          {/* Toggle 1: GPS realtime */}
           <View style={styles.hostTemplate__toggleRow_01}>
             <View style={styles.hostTemplate__toggleTextGroup_01}>
               <Text style={styles.hostTemplate__toggleTitle_01}>Định vị GPS thời gian thực bắt buộc</Text>
@@ -277,12 +327,11 @@ export default function CreateTemplateScreen() {
 
           <View style={styles.hostTemplate__divider_01} />
 
-          {/* Toggle 2: Lock device */}
           <View style={styles.hostTemplate__toggleRow_02}>
             <View style={styles.hostTemplate__toggleTextGroup_02}>
               <Text style={styles.hostTemplate__toggleTitle_02}>Khóa thiết bị sinh viên</Text>
               <Text style={styles.hostTemplate__toggleSubtitle_02}>
-                Mỗi sinh viên chỉ điểm danh trên 1 máy
+                Mỗi sinh viên chỉ điểm danh trên 1 máy (Hardware UUID)
               </Text>
             </View>
             <Switch
@@ -295,13 +344,11 @@ export default function CreateTemplateScreen() {
 
           <View style={styles.hostTemplate__divider_02} />
 
-          {/* Duration Selector */}
           <View style={styles.hostTemplate__durationWrap_01}>
-            <Text style={styles.hostTemplate__durationLabel_01}>THỜI GIAN MỞ PHIÊN TỰ ĐỘNG</Text>
+            <Text style={styles.hostTemplate__durationLabel_01}>THỜI LƯỢNG MỞ PHIÊN MẶC ĐỊNH</Text>
             <View style={styles.hostTemplate__pillsRow_02}>
-              {[5, 10, 0].map((mins) => {
+              {[5, 10, 15, 30].map((mins) => {
                 const isSelected = durationMinutes === mins;
-                const label = mins === 0 ? "Không giới hạn" : `${mins} phút`;
                 return (
                   <TouchableOpacity
                     key={mins}
@@ -311,9 +358,9 @@ export default function CreateTemplateScreen() {
                     ]}
                     onPress={() => setDurationMinutes(mins)}
                   >
-                    {isSelected && (
+                    {isSelected ? (
                       <Ionicons name="checkmark" size={14} color="#FFFFFF" style={{ marginRight: 4 }} />
-                    )}
+                    ) : null}
                     <Text
                       style={[
                         styles.hostTemplate__pillText_02,
@@ -322,7 +369,7 @@ export default function CreateTemplateScreen() {
                           : styles.hostTemplate__pillTextInactive_02,
                       ]}
                     >
-                      {label}
+                      {mins} phút
                     </Text>
                   </TouchableOpacity>
                 );
@@ -332,31 +379,38 @@ export default function CreateTemplateScreen() {
         </View>
       </ScrollView>
 
-      {/* Floating Bottom Button: LƯU CẤU HÌNH MẪU */}
+      {/* Floating Bottom Button */}
       <View style={styles.hostTemplate__footer_01}>
         <TouchableOpacity
-          style={styles.hostTemplate__submitButton_01}
-          onPress={handleSaveTemplate}
+          style={[styles.hostTemplate__submitButton_01, isSaving && { opacity: 0.7 }]}
+          onPress={() => void handleSaveTemplate()}
+          disabled={isSaving}
           activeOpacity={0.88}
         >
-          <MaterialCommunityIcons
-            name="content-save-outline"
-            size={20}
-            color="#FFFFFF"
-            style={{ marginRight: 8 }}
-          />
-          <Text style={styles.hostTemplate__submitButtonText_01}>LƯU CẤU HÌNH MẪU</Text>
+          {isSaving ? (
+            <ActivityIndicator size="small" color="#FFFFFF" />
+          ) : (
+            <>
+              <MaterialCommunityIcons
+                name="content-save-outline"
+                size={20}
+                color="#FFFFFF"
+                style={{ marginRight: 8 }}
+              />
+              <Text style={styles.hostTemplate__submitButtonText_01}>LƯU CẤU HÌNH MẪU</Text>
+            </>
+          )}
         </TouchableOpacity>
       </View>
 
-      {/* Custom Alert Modal */}
       <CustomAlertModal
         visible={alertConfig.visible}
         onClose={() => setAlertConfig((prev) => ({ ...prev, visible: false }))}
         title={alertConfig.title}
         message={alertConfig.message}
         type={alertConfig.type}
-        confirmText="OK"
+        confirmText={alertConfig.confirmText || "OK"}
+        cancelText={alertConfig.cancelText}
         onConfirm={alertConfig.onConfirm}
       />
     </View>
@@ -371,9 +425,8 @@ const styles = StyleSheet.create({
   hostTemplate__header_01: {
     flexDirection: "row",
     alignItems: "center",
-    justifyContent: "space-between",
     paddingHorizontal: 20,
-    paddingTop: 54,
+    paddingTop: 52,
     paddingBottom: 14,
     backgroundColor: "#F8FAFC",
   },
@@ -407,14 +460,20 @@ const styles = StyleSheet.create({
     color: COLORS.textMuted,
     marginTop: 2,
   },
-  hostTemplate__menuButton_01: {
-    padding: 6,
-  },
   hostTemplate__scrollContent_01: {
     paddingHorizontal: 20,
     paddingTop: 8,
     paddingBottom: 120,
     gap: 14,
+  },
+  cardErrorBorder: {
+    borderColor: COLORS.dangerRed,
+  },
+  inlineError: {
+    fontFamily: FONTS.medium,
+    fontSize: 12,
+    color: COLORS.dangerRed,
+    marginTop: 4,
   },
   hostTemplate__card_01: {
     backgroundColor: "#FFFFFF",
