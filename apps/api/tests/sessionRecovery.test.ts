@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import {
   isRecoverableHostSession,
   isPersistedSessionStillValid,
-} from "../../mobile/src/utils/sessionRecovery.js";
+} from "@quickattend/contracts";
 
 test("isRecoverableHostSession accepts an active, unexpired session", () => {
   const now = Date.parse("2026-12-25T10:00:00.000Z");
