@@ -106,7 +106,7 @@ export default function HostDashboardScreen() {
 
         setRemoteTemplates(tpls);
         setLiveActiveSession(activeRes.activeSession);
-        setActiveSession(activeRes.activeSession?.id ?? null);
+        setActiveSession(activeRes.activeSession?.id ?? null, activeRes.activeSession?.endsAt ?? null);
         setReceivedDelegations(received);
         setSentDelegations(sent);
         setLoadError(null);
@@ -136,14 +136,16 @@ export default function HostDashboardScreen() {
   );
 
   const handleOpenActiveSession = (session: SessionDTO) => {
-    setActiveSession(session.id);
+    setActiveSession(session.id, session.endsAt);
     router.push({
       pathname: "/(host)/session",
       params: {
         sessionId: String(session.id),
+        sessionCode: session.sessionCode,
         title: session.title,
         roomName: session.roomName,
         duration: String(session.durationMinutes),
+        endsAt: session.endsAt,
       },
     });
   };
@@ -154,15 +156,17 @@ export default function HostDashboardScreen() {
     try {
       const started = await sessionsApi.start(token, { templateId });
       setLiveActiveSession(started);
-      setActiveSession(started.id);
+      setActiveSession(started.id, started.endsAt);
       track("host_session_started", { mode: "live" });
       router.push({
         pathname: "/(host)/session",
         params: {
           sessionId: String(started.id),
+          sessionCode: started.sessionCode,
           title: started.title,
           roomName: started.roomName,
           duration: String(started.durationMinutes),
+          endsAt: started.endsAt,
         },
       });
     } catch (err) {

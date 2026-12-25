@@ -4,6 +4,14 @@ import { useRouter } from "expo-router";
 import { Ionicons, MaterialCommunityIcons } from "@expo/vector-icons";
 import { useSessionStore } from "../src/stores/sessionStore";
 import { ApiClientError, authApi, sessionsApi } from "../src/services/realtimeApi";
+import {
+  flushPendingCloseSession,
+  getPendingCloseSessionId,
+} from "../src/services/pendingSessionClose";
+import {
+  isRecoverableHostSession,
+  isPersistedSessionStillValid,
+} from "../src/utils/sessionRecovery";
 import { FONTS, COLORS, RADIUS } from "../src/theme/typography";
 
 export default function HomeScreen() {
@@ -36,7 +44,12 @@ export default function HomeScreen() {
         } catch (err) {
           if (err instanceof ApiClientError && (err.status === 401 || err.status === 403)) {
             await clearSession();
-            if (mounted) setCheckingSession(false);
+            if (mounted) {
+              router.replace({
+                pathname: "/(auth)/login",
+                params: { reason: "session_expired" },
+              });
+            }
             return;
           }
           // Offline fallback: keep persisted role so user can still access offline queue / UI
@@ -46,29 +59,44 @@ export default function HomeScreen() {
 
         if (role === "ROLE_HOST") {
           setStatusMessage("Đang kiểm tra phiên điểm danh đang mở...");
+          await flushPendingCloseSession(persisted.token);
+          const pendingCloseId = await getPendingCloseSessionId();
+
           try {
             const { activeSession } = await sessionsApi.getActiveForHost(persisted.token);
             if (!mounted) return;
 
-            if (activeSession) {
-              setActiveSession(activeSession.id);
+            if (isRecoverableHostSession(activeSession, pendingCloseId)) {
+              const recoverable = activeSession!;
+              setActiveSession(recoverable.id, recoverable.endsAt);
               router.replace({
                 pathname: "/(host)/session",
                 params: {
-                  sessionId: String(activeSession.id),
-                  title: activeSession.title,
-                  roomName: activeSession.roomName,
-                  duration: String(activeSession.durationMinutes),
+                  sessionId: String(recoverable.id),
+                  sessionCode: recoverable.sessionCode,
+                  title: recoverable.title,
+                  roomName: recoverable.roomName,
+                  duration: String(recoverable.durationMinutes),
+                  endsAt: recoverable.endsAt,
                 },
               });
               return;
             }
           } catch {
-            // If offline and an activeSessionId was persisted, still allow reopening session screen
-            if (persisted.activeSessionId) {
+            // Offline fallback: only reopen persisted session if not closed/expired
+            if (
+              isPersistedSessionStillValid(
+                persisted.activeSessionId,
+                persisted.activeSessionEndsAt,
+                pendingCloseId
+              )
+            ) {
               router.replace({
                 pathname: "/(host)/session",
-                params: { sessionId: String(persisted.activeSessionId) },
+                params: {
+                  sessionId: String(persisted.activeSessionId),
+                  endsAt: persisted.activeSessionEndsAt ?? "",
+                },
               });
               return;
             }
