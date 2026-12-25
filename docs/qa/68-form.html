@@ -1,0 +1,96 @@
+<!doctype html>
+<html lang="vi">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>QuickAttend · Phiếu dùng thử</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#f3f6f8;color:#122335;font:16px/1.5 system-ui,sans-serif}
+main{max-width:680px;margin:auto;padding:22px 14px 48px}header{background:#102336;color:white;padding:24px;border-radius:20px}
+strong{color:#60e4bd}h1{font-size:26px;margin:10px 0}p{margin:6px 0}header p{color:#deebf3}
+nav,.scale{display:flex;gap:6px;flex-wrap:wrap}nav{margin:16px 0}
+button,input,textarea,select{font:inherit;color:inherit;border:1px solid #c4d2dc;border-radius:10px;background:white;padding:10px;min-width:0}
+button{cursor:pointer;font-weight:650}nav button,.scale label{flex:1}button[aria-pressed=true],button[type=submit]{background:#086b54;color:white;border-color:#086b54}
+section,fieldset{background:white;border:1px solid #dde6eb;border-radius:16px;padding:16px;margin:12px 0;min-width:0}
+legend{float:left;font-weight:650;width:100%;margin-bottom:12px}legend+*{clear:both}
+label{display:block;font-weight:600}input:not([type=checkbox],[type=radio]),textarea,select,button[type=submit]{display:block;width:100%;margin-top:8px}
+input[type=checkbox]{width:20px;height:20px;vertical-align:middle;accent-color:#086b54}
+.scale label{position:relative}.scale input{position:absolute;opacity:0;width:100%;height:100%;margin:0;cursor:pointer}
+.scale span{display:block;padding:11px 0;background:#eff4f7;text-align:center;border-radius:9px}
+.scale input:checked+span{background:#086b54;color:white}.scale input:focus-visible+span{outline:3px solid #e6a224}
+.scale label:last-child{flex-basis:100%;font-weight:400}small{display:block;color:#475f73;margin-top:8px}
+textarea{resize:vertical}output{display:block;margin:12px 0;color:#086b54;font-weight:600}button[type=reset]{width:100%;margin-top:12px}
+</style>
+<main>
+<header><strong>quickattend.　/　Android</strong><h1>Trải nghiệm của bạn</h1>
+<p>Điền sau khi dùng APK · Khoảng 2 phút</p></header>
+<nav><button type="button" aria-pressed="true">Phản hồi</button><button type="button" aria-pressed="false">Quan sát viên</button></nav>
+<p>Không ghi tên, email, mật khẩu, mã phiên, tọa độ hay mã thiết bị. Bạn có thể dừng bất cứ lúc nào.</p>
+<div id="forms"></div>
+<small>Phiếu chạy ngoại tuyến. Bấm tải CSV rồi gửi riêng tệp cho người điều phối. Trang không tự gửi hay lưu câu trả lời khi đóng.</small>
+</main>
+<script>
+const questions=[
+  'Tôi dễ dàng tìm được cách thực hiện các nhiệm vụ.',
+  'QuickAttend giúp tôi tiết kiệm thời gian khi điểm danh.',
+  'Tôi tin rằng kết quả điểm danh hiển thị đúng với thao tác của mình.',
+  'Nhìn chung, tôi hài lòng với QuickAttend.'
+];
+const tasks=['Đăng nhập và mở phiên','Bàn giao lớp','Điểm danh trong vùng','Xử lý ngoài vùng','Lưu ngoại tuyến và kết nối lại'];
+const ids=['U1','U2','U3'];
+function field(label,control){return '<section><label>'+label+control+'</label></section>'}
+function select(key,items){
+  return '<select required name="'+key+'"><option value="">Chọn…</option>'+
+    items.map(([v,t])=>'<option value="'+v+'">'+t+'</option>').join('')+'</select>';
+}
+function csvCell(value){
+  let s=String(value);
+  if(/^\s*[=+@-]/.test(s)) s="'"+s;
+  return '"'+s.replaceAll('"','""')+'"';
+}
+function download(form,kind){
+  const data=Object.fromEntries(new FormData(form));
+  data.luc_luu_utc=new Date().toISOString();
+  const csv=[Object.keys(data),Object.values(data)].map(row=>row.map(csvCell).join(',')).join('\r\n');
+  const url=URL.createObjectURL(new Blob(['\uFEFF',csv],{type:'text/csv;charset=utf-8'}));
+  const link=document.createElement('a');
+  link.href=url;
+  link.download='QuickAttend-68-'+kind+'-'+data.ma+'.csv';
+  document.body.append(link);link.click();link.remove();
+  setTimeout(()=>URL.revokeObjectURL(url),30000);
+  form.querySelector('output').textContent='Hãy kiểm tra tệp '+link.download+' trong thư mục tải xuống trước khi xóa phiếu.';
+}
+const tabs=[...document.querySelectorAll('nav button')];
+const forms=tabs.map((tab,i)=>{
+  const form=document.createElement('form');
+  form.hidden=!!i;
+  let html=field('Mã người thử',select('ma',ids.map(id=>[id,id])));
+  if(!i){
+    html+=field('<input type="checkbox" name="dong_y" required value="Có"> ','Tôi đã dùng APK và đồng ý cho nhóm tổng hợp phản hồi ẩn danh.');
+    html+='<p>1 · Hoàn toàn không đồng ý　 3 · Trung lập<br>5 · Hoàn toàn đồng ý</p>';
+    questions.forEach((q,j)=>{
+      html+='<fieldset><legend>'+(j+2)+'. '+q+'</legend><div class="scale">'+
+        ['1','2','3','4','5','Chưa đủ trải nghiệm'].map(v=>'<label><input required type="radio" name="C'+(j+2)+'" value="'+v+'"><span>'+v+'</span></label>').join('')+'</div></fieldset>';
+    });
+    html+=field('6. Bước nào khó nhất? Nếu không có, ghi “Không có”.','<textarea required name="C6" maxlength="500"></textarea>');
+    html+=field('7. Bạn muốn thay đổi điều gì? (Không bắt buộc)','<textarea name="C7" maxlength="500"></textarea>');
+  }else{
+    html+=field('<input type="checkbox" required name="dong_y_ghi_chu" value="Có"> ','Đã được đồng ý ghi chú ẩn danh.');
+    html+=field('Quyền chụp ảnh hoặc quay',select('minh_chung',[['Không','Không chụp hoặc quay'],['Ảnh','Đồng ý chụp ảnh'],['Video','Đồng ý quay'],['Cả hai','Đồng ý cả hai']]));
+    html+=field('Bản APK và phiên bản Android','<input name="ban_thu" required placeholder="Ghi cả mã build nếu có">');
+    html+=field('Ngày, giờ bắt đầu và kết thúc (UTC+7)','<input required name="khung_gio" placeholder="ngày/tháng/năm, giờ bắt đầu – giờ kết thúc">');
+    tasks.forEach((task,j)=>{
+      const id='T'+(j+1);
+      html+='<fieldset><legend>'+id+' · '+task+'</legend><label>Kết quả'+select(id,['Tự làm được','Cần giúp','Không xong','Chưa thử'].map(v=>[v,v]))+'</label>'+
+        '<label>Thời gian (giây, bỏ trống nếu chưa đo)<input type="number" min="0" step="any" name="'+id+'_giay"></label>'+
+        '<label>Ghi chú hoặc lỗi<textarea name="'+id+'_ghi_chu" maxlength="500"></textarea></label></fieldset>';
+    });
+  }
+  form.innerHTML=html+'<button type="submit">Tải '+(i?'biên bản':'phản hồi')+' CSV</button><output aria-live="polite"></output><button type="reset">Xóa để nhập lượt mới</button>';
+  form.onsubmit=e=>{e.preventDefault();download(form,i?'quan-sat':'phan-hoi')};
+  form.onreset=e=>{if(!confirm('Xóa các câu trả lời đang hiển thị?'))e.preventDefault();else form.querySelector('output').textContent=''};
+  document.getElementById('forms').append(form);
+  tab.onclick=()=>{forms.forEach((f,j)=>{f.hidden=i!==j;tabs[j].setAttribute('aria-pressed',String(i===j))})};
+  return form;
+});
+</script>
+</html>
