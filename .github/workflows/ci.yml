@@ -50,7 +50,7 @@ jobs:
       - name: Typecheck
         run: pnpm typecheck
 
-      - name: Run unit and HTTP tests
+      - name: Run API and mobile regression tests
         env:
           NODE_ENV: test
         shell: bash
@@ -68,3 +68,6 @@ jobs:
 
       - name: Build contracts and API
         run: pnpm build
+
+      - name: Bundle Android with Metro
+        run: pnpm --filter @quickattend/mobile exec expo export --platform android --output-dir dist/qa-android

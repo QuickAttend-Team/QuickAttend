@@ -1,8 +1,10 @@
 # Báo cáo kiểm thử và giám sát QuickAttend
 
-**Milestone 3 · 24/12/2026 · Android thật qua Expo Go SDK 52 · UTC+7**
+**Milestone 3 · 24–25/12/2026 · Expo Go SDK 52 · UTC+7**
 
-**47/47 kiểm thử tự động đạt trên máy phát triển.** Khi thử trên điện thoại, nhóm ghi nhận hai lỗi ở phiên giảng viên. Chưa đủ bằng chứng để xác nhận phát hành APK.
+**[Kiểm tra lại ngày 25/12](retest-2026-12-25.md)** · Người thử xác nhận **#73 và #74 đều đạt trên điện thoại Android qua Expo Go**. [72/72 kiểm thử cục bộ đạt](test-results-2026-12-25.md), gồm 55 ca API và 17 ca mobile. Còn chờ nghiệm thu APK độc lập.
+
+## Đợt đầu ngày 24/12
 
 | Hạng mục | Kết quả đã xác minh | Còn cần kiểm tra |
 | --- | --- | --- |

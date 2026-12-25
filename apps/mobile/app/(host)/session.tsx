@@ -202,7 +202,7 @@ export default function ActiveSessionScreen() {
           if (activeResult.activeSession) {
             targetId = activeResult.activeSession.id;
             setSessionId(targetId);
-            setActiveSession(targetId);
+            setActiveSession(targetId, activeResult.activeSession.endsAt);
           } else {
             setSession(null);
             setAttendances([]);

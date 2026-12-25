@@ -41,15 +41,10 @@ export function isPersistedSessionStillValid(
   pendingCloseSessionId: number | null = null,
   nowMs: number = Date.now()
 ): boolean {
-  if (!activeSessionId || activeSessionId <= 0) return false;
+  if (!activeSessionId || !Number.isSafeInteger(activeSessionId) || activeSessionId <= 0) return false;
   if (pendingCloseSessionId !== null && activeSessionId === pendingCloseSessionId) return false;
 
-  if (activeSessionEndsAt) {
-    const endsAtMs = Date.parse(activeSessionEndsAt);
-    if (!Number.isFinite(endsAtMs) || endsAtMs <= nowMs) {
-      return false;
-    }
-  }
-
-  return true;
+  if (!activeSessionEndsAt) return false;
+  const endsAtMs = Date.parse(activeSessionEndsAt);
+  return Number.isFinite(endsAtMs) && endsAtMs > nowMs;
 }

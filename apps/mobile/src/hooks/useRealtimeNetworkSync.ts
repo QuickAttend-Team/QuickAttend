@@ -21,13 +21,22 @@ export interface RealtimeOfflineRecord {
 
 const REALTIME_OFFLINE_STORAGE_KEY = "@quickattend:realtime_offline_queue_v1";
 
-async function readQueue(): Promise<RealtimeOfflineRecord[]> {
+function reportSyncResults(succeeded: number, failed: number) {
+  // The mobile metric counts records. HTTP telemetry separately counts batches.
+  for (let i = 0; i < succeeded + failed; i++) {
+    track("offline_sync", { mode: "live", result: i < succeeded ? "success" : "failed" });
+  }
+}
+
+async function readQueue(strict = false): Promise<RealtimeOfflineRecord[]> {
   try {
     const raw = await AsyncStorage.getItem(REALTIME_OFFLINE_STORAGE_KEY);
     if (!raw) return [];
     const parsed = JSON.parse(raw);
-    return Array.isArray(parsed) ? (parsed as RealtimeOfflineRecord[]) : [];
-  } catch {
+    if (!Array.isArray(parsed)) throw new Error("Invalid offline queue");
+    return parsed as RealtimeOfflineRecord[];
+  } catch (error) {
+    if (strict) throw error;
     return [];
   }
 }
@@ -39,7 +48,7 @@ async function writeQueue(items: RealtimeOfflineRecord[]): Promise<void> {
 export async function enqueueRealtimeOfflineCheckIn(
   record: Omit<RealtimeOfflineRecord, "id" | "retryCount">
 ): Promise<RealtimeOfflineRecord> {
-  const existing = await readQueue();
+  const existing = await readQueue(true);
   // Deduplicate by sessionId so repeated taps while offline don't duplicate entries
   const filtered = existing.filter((item) => item.sessionId !== record.sessionId);
   const nextItem: RealtimeOfflineRecord = {
@@ -97,12 +106,12 @@ export function useRealtimeNetworkSync(
   }, []);
 
   const syncNow = useCallback(async () => {
-    if (isSyncingRef.current) {
-      return { syncedCount: 0, failedCount: 0, rejectedCount: 0 };
-    }
-
     const activeToken = tokenRef.current;
     const queue = await readQueue();
+    // Manual and automatic sync can await the same queue read.
+    if (isSyncingRef.current || activeToken !== tokenRef.current) {
+      return { syncedCount: 0, failedCount: 0, rejectedCount: 0 };
+    }
     if (!activeToken || queue.length === 0) {
       setPendingCount(queue.length);
       return { syncedCount: 0, failedCount: 0, rejectedCount: 0 };
@@ -111,6 +120,7 @@ export function useRealtimeNetworkSync(
     isSyncingRef.current = true;
     setIsSyncing(true);
 
+    const summary = { syncedCount: 0, rejectedCount: 0, failedCount: 0 };
     try {
       const payloadRecords: CheckInRequestDTO[] = queue.map((item) => ({
         sessionId: item.sessionId,
@@ -125,51 +135,46 @@ export function useRealtimeNetworkSync(
 
       const batchResult = await attendanceApi.syncOffline(activeToken, payloadRecords);
 
-      const remaining: RealtimeOfflineRecord[] = [];
-      batchResult.results.forEach((result, idx) => {
-        const original = queue[idx];
-        if (!original) return;
-        // Keep failed items (transient/server error) for retry; drop acknowledged items
-        if (result.outcome === "FAILED") {
-          remaining.push({
-            ...original,
-            retryCount: original.retryCount + 1,
-          });
+      // The API acknowledges records in request order. Never discard an unacknowledged item.
+      const retryIds = new Set<string>();
+      const sentIds = new Set(queue.map(item => item.id));
+      for (const [idx, item] of queue.entries()) {
+        const result = batchResult.results[idx];
+        const outcome = result?.sessionId === item.sessionId ? result.outcome : "FAILED";
+        if (outcome === "SYNCED" || outcome === "ALREADY_CHECKED_IN") {
+          summary.syncedCount++;
+        } else if (outcome === "REJECTED") {
+          summary.rejectedCount++;
+        } else {
+          retryIds.add(item.id);
+          summary.failedCount++;
         }
-      });
+      }
 
+      // Preserve new check-ins queued while the request was in flight.
+      const remaining = (await readQueue(true))
+        .filter(item => !sentIds.has(item.id) || retryIds.has(item.id))
+        .map(item => retryIds.has(item.id) ? { ...item, retryCount: item.retryCount + 1 } : item);
       await writeQueue(remaining);
       setPendingCount(remaining.length);
-
-      track("offline_sync", {
-        mode: "live",
-        result: batchResult.syncedCount > 0 ? "success" : "failed",
-      });
-
-      const summary = {
-        syncedCount: batchResult.syncedCount,
-        rejectedCount: batchResult.rejectedCount,
-        failedCount: batchResult.failedCount,
-      };
-
-      if (summary.syncedCount > 0) {
-        setLastSyncMessage(`Đã đồng bộ ${summary.syncedCount} bản ghi lên máy chủ.`);
-      } else if (summary.rejectedCount > 0) {
-        setLastSyncMessage(`${summary.rejectedCount} bản ghi ngoại tuyến bị từ chối kiểm duyệt.`);
-      }
-
-      if (summary.syncedCount > 0 || summary.rejectedCount > 0) {
-        onSyncCompleteRef.current?.(summary);
-      }
-
-      return summary;
     } catch {
-      track("offline_sync", { mode: "live", result: "failed" });
+      reportSyncResults(0, queue.length);
       return { syncedCount: 0, failedCount: queue.length, rejectedCount: 0 };
     } finally {
       isSyncingRef.current = false;
       setIsSyncing(false);
     }
+
+    reportSyncResults(summary.syncedCount, summary.rejectedCount + summary.failedCount);
+    if (summary.syncedCount > 0) {
+      setLastSyncMessage(`Đã đồng bộ ${summary.syncedCount} bản ghi lên máy chủ.`);
+    } else if (summary.rejectedCount > 0) {
+      setLastSyncMessage(`${summary.rejectedCount} bản ghi ngoại tuyến bị từ chối kiểm duyệt.`);
+    }
+    if (summary.syncedCount > 0 || summary.rejectedCount > 0) {
+      onSyncCompleteRef.current?.(summary);
+    }
+    return summary;
   }, []);
 
   useEffect(() => {
@@ -177,23 +182,16 @@ export function useRealtimeNetworkSync(
 
     const unsubscribe = NetInfo.addEventListener((state: NetInfoState) => {
       const online = Boolean(state.isConnected && state.isInternetReachable !== false);
-      setIsOnline((prev) => {
-        if (!prev && online) {
-          void syncNow();
-        }
-        return online;
-      });
+      setIsOnline(online);
     });
 
     return () => unsubscribe();
-  }, [refreshPendingCount, syncNow]);
+  }, [refreshPendingCount]);
 
-  // Also attempt auto-sync if token becomes available while online with pending items
+  // Retry on login or reconnect, not on every count change after a partial response.
   useEffect(() => {
-    if (token && isOnline && pendingCount > 0 && !isSyncingRef.current) {
-      void syncNow();
-    }
-  }, [token, isOnline, pendingCount, syncNow]);
+    if (token && isOnline) void syncNow();
+  }, [token, isOnline, syncNow]);
 
   return {
     isOnline,
