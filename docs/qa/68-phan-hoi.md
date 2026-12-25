@@ -1,9 +1,13 @@
 # QuickAttend · Phiếu phản hồi sau khi dùng thử
 
+[Xem kết quả ba phiếu ẩn danh](68-ket-qua.md)
+
+Phiếu chính dùng Google Forms. Bản này dùng để đối chiếu câu hỏi hoặc ghi nhận khi mất mạng.
+
 Cảm ơn bạn đã trực tiếp dùng thử QuickAttend. Phiếu mất khoảng 2 phút. Vui lòng dùng mã được cấp và không ghi tên, email hay thông tin cá nhân.
 
 **1. Mã người thử**
-Chọn một trong các mã U1, U2, U3.
+Chọn mã được cấp (U1, U2 hoặc U3).
 
 **Câu 2–5** · Chọn từ 1 đến 5 cho mỗi câu. 1 là hoàn toàn không đồng ý, 3 là trung lập, 5 là hoàn toàn đồng ý. Chọn “Chưa đủ trải nghiệm” nếu chưa thể đánh giá.
 

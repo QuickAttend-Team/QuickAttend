@@ -1,6 +1,15 @@
 # QuickAttend · Kịch bản thử nghiệm #68
 
-**Thời lượng dự kiến 10–15 phút/người.** Mời 3 người ngoài nhóm, dùng mã U1–U3. Mỗi người trực tiếp cài và dùng APK trên Android. Chỉ gửi [phiếu phản hồi](68-phan-hoi.md) sau khi người đó đã thao tác.
+[Xem kết quả ba phiếu ẩn danh](68-ket-qua.md)
+
+**Thời lượng dự kiến 10–15 phút/người.** Dùng chung một phiếu cho cả ba người với mã U1, U2 và U3. Mỗi người trực tiếp cài và dùng APK trên Android. Chỉ gửi [phiếu phản hồi](68-phan-hoi.md) sau khi người đó đã thao tác.
+
+## Thu phản hồi bằng Google Forms và ghi quan sát riêng
+
+1. Người điều phối gửi riêng liên kết trả lời Google Forms và cấp mỗi người một mã khác nhau. Người quan sát mở [phiếu HTML](68-form.html) bằng trình duyệt trên máy tính. Nếu nhận qua GitHub, tải tệp về trước khi mở. Mỗi người dùng một mã xuyên suốt. Người quan sát giữ máy giảng viên thứ hai.
+2. Xin đồng ý trước khi ghi chép. Nếu người thử từ chối, dừng thu thập. Chọn mục **Quan sát viên**, ghi mã build, giờ bắt đầu và kết thúc, kết quả T1–T5 và thời gian từng bước. Nếu chưa thử, chọn đúng trạng thái và bỏ trống thời gian.
+3. Lưu CSV quan sát rồi xóa phiếu trên màn hình. Mời người thử tự điền Google Forms một lần. Nếu không dùng được Google Forms, dùng tab **Phản hồi** của phiếu HTML và lưu CSV thay thế. Không đếm hai lần cùng một người. Lưu riêng ngoài Git, chỉ đưa kết quả đã ẩn danh vào [bảng tổng hợp](69-danh-gia.md).
+4. Giữ ảnh cũ trong [báo cáo QA](android-2026-12-25.md) đúng đợt chụp. Với bản có Sentry, ghi lại giờ và thao tác rồi đối chiếu sự kiện trên dashboard. Chỉ bổ sung ảnh cho lỗi mới hoặc nội dung thay đổi. Không dùng ảnh QA cũ làm bằng chứng người ngoài nhóm đã thử bản mới.
 
 ## Chuẩn bị
 
@@ -25,7 +34,7 @@ Xin phép riêng trước khi chụp ảnh hoặc quay màn hình. Che tên, ema
 
 ## Biên bản · Sao chép một bản cho mỗi người
 
-Mã U__ · Ngày giờ ___ · Phiên bản APK ___ · Android ___ · Đồng ý ghi chú ___ · Đồng ý chụp/quay ___
+Mã U1 / U2 / U3 · Ngày giờ ___ · Phiên bản APK ___ · Android ___ · Đồng ý ghi chú ___ · Đồng ý chụp/quay ___
 
 | Mã | Thời gian (giây) | Tự làm được / Cần giúp / Không xong / Chưa thử | Lỗi, điểm khó hiểu hoặc lời người thử |
 | --- | --- | --- | --- |
@@ -35,4 +44,4 @@ Mã U__ · Ngày giờ ___ · Phiên bản APK ___ · Android ___ · Đồng ý 
 | T4 | | | |
 | T5 | | | |
 
-Kết thúc bằng phiếu phản hồi cùng mã U__. Lưu minh chứng đã ẩn danh kèm biên bản.
+Kết thúc bằng phiếu phản hồi cùng mã người thử. Lưu minh chứng đã ẩn danh kèm biên bản.
