@@ -49,10 +49,21 @@ jobs:
       - name: Build Shared Contracts
         run: pnpm --filter @quickattend/contracts build
 
+      - name: Verify Required Release Build Environment
+        env:
+          EXPO_PUBLIC_SENTRY_DSN: ${{ secrets.EXPO_PUBLIC_SENTRY_DSN }}
+        run: |
+          if [ -z "$EXPO_PUBLIC_SENTRY_DSN" ]; then
+            echo "::error::EXPO_PUBLIC_SENTRY_DSN secret is missing. Configure it in GitHub Actions Secrets before building APK."
+            exit 1
+          fi
+          echo "EXPO_PUBLIC_SENTRY_DSN is configured."
+
       - name: Prebuild Android Native Project (Expo SDK 52)
         working-directory: apps/mobile
         env:
           EXPO_PUBLIC_API_URL: https://quickattend-api.onrender.com/api
+          EXPO_PUBLIC_SENTRY_DSN: ${{ secrets.EXPO_PUBLIC_SENTRY_DSN }}
           EXPO_PROJECT_ROOT: ${{ github.workspace }}/apps/mobile
         run: npx expo prebuild --platform android --clean --no-install
 
@@ -60,6 +71,7 @@ jobs:
         working-directory: apps/mobile/android
         env:
           EXPO_PUBLIC_API_URL: https://quickattend-api.onrender.com/api
+          EXPO_PUBLIC_SENTRY_DSN: ${{ secrets.EXPO_PUBLIC_SENTRY_DSN }}
           EXPO_PROJECT_ROOT: ${{ github.workspace }}/apps/mobile
           SENTRY_DISABLE_AUTO_UPLOAD: "true"
           NODE_ENV: production
