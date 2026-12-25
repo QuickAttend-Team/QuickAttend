@@ -8,12 +8,25 @@ import {
   Easing,
   StatusBar,
   ScrollView,
+  Linking,
+  Modal,
+  TextInput,
+  ActivityIndicator,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useRouter } from 'expo-router';
+import { CameraView, useCameraPermissions, type BarcodeScanningResult } from 'expo-camera';
 import { Ionicons } from '@expo/vector-icons';
 import { FONTS, COLORS, RADIUS } from '../../src/theme/typography';
 import { CustomAlertModal } from '../../src/components/CustomAlertModal';
+import { useLocation } from '../../src/hooks/useLocation';
+import {
+  useRealtimeNetworkSync,
+  enqueueRealtimeOfflineCheckIn,
+} from '../../src/hooks/useRealtimeNetworkSync';
+import { getHardwareDeviceIdentifier } from '../../src/services/deviceBinding';
+import { attendanceApi, ApiClientError } from '../../src/services/realtimeApi';
+import { useSessionStore } from '../../src/stores/sessionStore';
 
 // Mock component simulating QR Matrix
 function MockQRCodeGraphic() {
@@ -48,8 +61,190 @@ function MockQRCodeGraphic() {
 
 export default function QRScannerScreen() {
   const router = useRouter();
+  const token = useSessionStore((state) => state.token);
+  const { getCurrentLocation } = useLocation();
+  const { isOnline, refreshPendingCount } = useRealtimeNetworkSync(token);
+  const [cameraPermission, requestCameraPermission] = useCameraPermissions();
+
   const [torchEnabled, setTorchEnabled] = useState(false);
   const [manualCodeModalVisible, setManualCodeModalVisible] = useState(false);
+  const [manualCode, setManualCode] = useState('');
+  const [isSubmitting, setIsSubmitting] = useState(false);
+  const [scanned, setScanned] = useState(false);
+  const [alertConfig, setAlertConfig] = useState<{
+    visible: boolean;
+    title: string;
+    message: string;
+    type: 'success' | 'warning' | 'danger' | 'info';
+    confirmText?: string;
+    cancelText?: string;
+    onConfirm?: () => void;
+  }>({
+    visible: false,
+    title: '',
+    message: '',
+    type: 'info',
+  });
+
+  useEffect(() => {
+    if (cameraPermission && !cameraPermission.granted && cameraPermission.canAskAgain) {
+      void requestCameraPermission();
+    }
+  }, [cameraPermission, requestCameraPermission]);
+
+  const submitSessionCheckIn = async (rawCode: string) => {
+    const cleanCode = rawCode.replace(/\s+/g, '').trim();
+    if (!cleanCode) return;
+
+    const parsedSessionId = Number.parseInt(cleanCode, 10);
+    if (!Number.isFinite(parsedSessionId) || parsedSessionId <= 0) {
+      setAlertConfig({
+        visible: true,
+        title: 'Mã phiên không hợp lệ',
+        message: 'Vui lòng nhập mã phiên số hợp lệ do giảng viên cung cấp.',
+        type: 'warning',
+      });
+      setScanned(false);
+      return;
+    }
+
+    setIsSubmitting(true);
+    try {
+      const loc = await getCurrentLocation();
+      if (!loc) {
+        setAlertConfig({
+          visible: true,
+          title: 'Cần quyền truy cập Vị trí (GPS)',
+          message:
+            'QuickAttend cần quyền định vị GPS để xác thực bạn đang có mặt trong phạm vi lớp học. Vui lòng bật quyền Vị trí trong Cài đặt hệ thống.',
+          type: 'warning',
+          confirmText: 'Mở Cài đặt',
+          cancelText: 'Để sau',
+          onConfirm: () => {
+            setAlertConfig((prev) => ({ ...prev, visible: false }));
+            void Linking.openSettings();
+          },
+        });
+        setScanned(false);
+        return;
+      }
+
+      const device = await getHardwareDeviceIdentifier();
+      const clientTimestamp = new Date().toISOString();
+      const displayTime = new Date().toLocaleTimeString('vi-VN', {
+        hour: '2-digit',
+        minute: '2-digit',
+      });
+
+      if (!isOnline || !token) {
+        await enqueueRealtimeOfflineCheckIn({
+          sessionId: parsedSessionId,
+          courseTitle: `Phiên #${cleanCode}`,
+          roomName: 'Điểm danh qua mã phiên',
+          deviceUuid: device.deviceUuid,
+          latitude: loc.latitude,
+          longitude: loc.longitude,
+          isMocked: loc.isMocked,
+          accuracy: loc.accuracy ?? undefined,
+          clientTimestamp,
+          displayTime,
+        });
+        await refreshPendingCount();
+        setManualCodeModalVisible(false);
+        setAlertConfig({
+          visible: true,
+          title: 'Đã lưu tạm ngoại tuyến',
+          message:
+            'Thiết bị đang không có mạng. Bản ghi điểm danh đã được lưu cục bộ và sẽ tự động đồng bộ lên máy chủ khi có mạng trở lại.',
+          type: 'warning',
+          confirmText: 'Về trang chủ',
+          onConfirm: () => {
+            setAlertConfig((prev) => ({ ...prev, visible: false }));
+            router.back();
+          },
+        });
+        return;
+      }
+
+      const result = await attendanceApi.checkIn(token, {
+        sessionId: parsedSessionId,
+        deviceUuid: device.deviceUuid,
+        latitude: loc.latitude,
+        longitude: loc.longitude,
+        isMocked: loc.isMocked,
+        accuracy: loc.accuracy ?? undefined,
+        isOfflineSync: false,
+        clientTimestamp,
+      });
+
+      setManualCodeModalVisible(false);
+
+      if (result.record.status === 'VALID') {
+        setAlertConfig({
+          visible: true,
+          title: 'Điểm danh thành công!',
+          message: `Đã ghi nhận có mặt tại ${result.session.title} (${result.session.roomName}).`,
+          type: 'success',
+          confirmText: 'Hoàn tất',
+          onConfirm: () => {
+            setAlertConfig((prev) => ({ ...prev, visible: false }));
+            router.back();
+          },
+        });
+      } else {
+        setScanned(false);
+        setAlertConfig({
+          visible: true,
+          title: 'Điểm danh không hợp lệ',
+          message: result.geofence.reason || 'Không thể xác thực điểm danh cho mã phiên này.',
+          type: 'danger',
+        });
+      }
+    } catch (err) {
+      if (err instanceof ApiClientError && err.isNetworkError) {
+        const device = await getHardwareDeviceIdentifier();
+        await enqueueRealtimeOfflineCheckIn({
+          sessionId: parsedSessionId,
+          courseTitle: `Phiên #${cleanCode}`,
+          roomName: 'Điểm danh qua mã phiên',
+          deviceUuid: device.deviceUuid,
+          latitude: 0,
+          longitude: 0,
+          isMocked: false,
+          clientTimestamp: new Date().toISOString(),
+          displayTime: new Date().toLocaleTimeString('vi-VN', {
+            hour: '2-digit',
+            minute: '2-digit',
+          }),
+        });
+        await refreshPendingCount();
+        setManualCodeModalVisible(false);
+        setAlertConfig({
+          visible: true,
+          title: 'Đã lưu tạm ngoại tuyến',
+          message: 'Mất kết nối mạng. Dữ liệu điểm danh sẽ tự động gửi lại khi có mạng.',
+          type: 'warning',
+        });
+      } else {
+        setScanned(false);
+        const msg = err instanceof Error ? err.message : 'Điểm danh thất bại.';
+        setAlertConfig({
+          visible: true,
+          title: 'Lỗi điểm danh',
+          message: msg,
+          type: 'danger',
+        });
+      }
+    } finally {
+      setIsSubmitting(false);
+    }
+  };
+
+  const handleBarcodeScanned = (event: BarcodeScanningResult) => {
+    if (scanned || isSubmitting) return;
+    setScanned(true);
+    void submitSessionCheckIn(event.data);
+  };
 
   // Animated laser beam translation
   const laserAnim = useRef(new Animated.Value(0)).current;
@@ -141,9 +336,52 @@ export default function QRScannerScreen() {
             <View style={[styles['scanner-viewfinder__corner_01'], styles.cornerBottomLeft]} />
             <View style={[styles['scanner-viewfinder__corner_01'], styles.cornerBottomRight]} />
 
-            {/* QR Code Container */}
+            {/* Camera Viewfinder or Permission Denied Fallback */}
             <View style={styles['scanner-viewfinder__qr_box_01']}>
-              <MockQRCodeGraphic />
+              {cameraPermission?.granted ? (
+                <CameraView
+                  style={{ width: '100%', height: '100%', borderRadius: 16 }}
+                  facing="back"
+                  enableTorch={torchEnabled}
+                  barcodeScannerSettings={{ barcodeTypes: ['qr'] }}
+                  onBarcodeScanned={scanned ? undefined : handleBarcodeScanned}
+                />
+              ) : cameraPermission && !cameraPermission.granted ? (
+                <View style={{ alignItems: 'center', padding: 8, gap: 8 }}>
+                  <Ionicons name="camera-outline" size={32} color={COLORS.textMuted} />
+                  <Text
+                    style={{
+                      fontFamily: FONTS.medium,
+                      fontSize: 12,
+                      color: COLORS.textMuted,
+                      textAlign: 'center',
+                    }}
+                  >
+                    Cần quyền Camera để quét mã QR phiên điểm danh
+                  </Text>
+                  <TouchableOpacity
+                    style={{
+                      backgroundColor: COLORS.cardDark,
+                      paddingHorizontal: 12,
+                      paddingVertical: 7,
+                      borderRadius: RADIUS.full,
+                    }}
+                    onPress={() => {
+                      if (cameraPermission.canAskAgain) {
+                        void requestCameraPermission();
+                      } else {
+                        void Linking.openSettings();
+                      }
+                    }}
+                  >
+                    <Text style={{ fontFamily: FONTS.semiBold, fontSize: 12, color: '#FFFFFF' }}>
+                      {cameraPermission.canAskAgain ? 'Cấp quyền Camera' : 'Mở Cài đặt'}
+                    </Text>
+                  </TouchableOpacity>
+                </View>
+              ) : (
+                <MockQRCodeGraphic />
+              )}
             </View>
 
             {/* Scanning Laser Beam */}
@@ -208,15 +446,101 @@ export default function QRScannerScreen() {
         </TouchableOpacity>
       </ScrollView>
 
-      {/* Manual Code Modal */}
+      {/* Manual Code Input Modal */}
+      <Modal visible={manualCodeModalVisible} transparent animationType="fade">
+        <View
+          style={{
+            flex: 1,
+            backgroundColor: 'rgba(0, 0, 0, 0.5)',
+            justifyContent: 'center',
+            alignItems: 'center',
+            padding: 24,
+          }}
+        >
+          <View
+            style={{
+              width: '100%',
+              maxWidth: 340,
+              backgroundColor: '#FFFFFF',
+              borderRadius: RADIUS.xxl,
+              padding: 22,
+              gap: 14,
+            }}
+          >
+            <Text style={{ fontFamily: FONTS.bold, fontSize: 18, color: COLORS.textDark }}>
+              Nhập mã phiên điểm danh
+            </Text>
+            <Text style={{ fontFamily: FONTS.regular, fontSize: 13, color: COLORS.textMuted }}>
+              Nhập mã số phiên hiển thị trên màn hình của giảng viên để điểm danh kèm tọa độ GPS.
+            </Text>
+            <TextInput
+              value={manualCode}
+              onChangeText={setManualCode}
+              placeholder="VD: 892401"
+              placeholderTextColor={COLORS.textSubtle}
+              keyboardType="number-pad"
+              maxLength={10}
+              style={{
+                borderWidth: 1,
+                borderColor: '#CBD5E1',
+                borderRadius: RADIUS.md,
+                paddingHorizontal: 14,
+                paddingVertical: 12,
+                fontFamily: FONTS.bold,
+                fontSize: 18,
+                color: COLORS.textDark,
+                letterSpacing: 2,
+                textAlign: 'center',
+              }}
+            />
+            <View style={{ flexDirection: 'row', gap: 10 }}>
+              <TouchableOpacity
+                style={{
+                  flex: 1,
+                  backgroundColor: '#F1F5F9',
+                  borderRadius: RADIUS.full,
+                  paddingVertical: 13,
+                  alignItems: 'center',
+                }}
+                onPress={() => setManualCodeModalVisible(false)}
+                disabled={isSubmitting}
+              >
+                <Text style={{ fontFamily: FONTS.semiBold, fontSize: 14, color: '#475569' }}>Hủy</Text>
+              </TouchableOpacity>
+              <TouchableOpacity
+                style={{
+                  flex: 1,
+                  backgroundColor: COLORS.cardDark,
+                  borderRadius: RADIUS.full,
+                  paddingVertical: 13,
+                  alignItems: 'center',
+                }}
+                onPress={() => void submitSessionCheckIn(manualCode)}
+                disabled={isSubmitting || !manualCode.trim()}
+              >
+                {isSubmitting ? (
+                  <ActivityIndicator size="small" color="#FFFFFF" />
+                ) : (
+                  <Text style={{ fontFamily: FONTS.bold, fontSize: 14, color: '#FFFFFF' }}>
+                    Điểm danh
+                  </Text>
+                )}
+              </TouchableOpacity>
+            </View>
+          </View>
+        </View>
+      </Modal>
+
+      {/* Permission & Check-in Result Alert Modal */}
       <CustomAlertModal
-        visible={manualCodeModalVisible}
-        type="info"
-        title="Nhập mã thủ công"
-        message="Tính năng nhập mã số thủ công sẽ sớm được tích hợp khi kết nối luồng điểm danh."
-        confirmText="Đóng"
-        onClose={() => setManualCodeModalVisible(false)}
-        onConfirm={() => setManualCodeModalVisible(false)}
+        visible={alertConfig.visible}
+        type={alertConfig.type}
+        title={alertConfig.title}
+        message={alertConfig.message}
+        confirmText={alertConfig.confirmText ?? 'Đóng'}
+        cancelText={alertConfig.cancelText}
+        onClose={() => setAlertConfig((prev) => ({ ...prev, visible: false }))}
+        onConfirm={alertConfig.onConfirm}
       />
     </SafeAreaView>
   );

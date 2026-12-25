@@ -33,6 +33,10 @@ import {
   type SessionDTO,
   type SessionHeartbeatAlertDTO,
 } from "../../src/services/realtimeApi";
+import {
+  savePendingCloseSessionId,
+  clearPendingCloseSessionId,
+} from "../../src/services/pendingSessionClose";
 import { useSessionStore } from "../../src/stores/sessionStore";
 import { FONTS, COLORS, RADIUS } from "../../src/theme/typography";
 
@@ -342,15 +346,31 @@ export default function ActiveSessionScreen() {
     setIsClosing(true);
     try {
       await sessionsApi.close(token, session.id);
+      await clearPendingCloseSessionId();
       setActiveSession(null);
       router.replace("/(host)");
     } catch (err) {
-      setAlertModal({
-        visible: true,
-        title: "Không thể đóng phiên",
-        message: err instanceof Error ? err.message : "Vui lòng thử lại sau.",
-        type: "danger",
-      });
+      if ((err instanceof ApiClientError && err.isNetworkError) || !isOnline) {
+        await savePendingCloseSessionId(session.id);
+        setActiveSession(null);
+        setAlertModal({
+          visible: true,
+          title: "Đã lưu yêu cầu đóng phiên",
+          message:
+            "Mất kết nối mạng lúc đóng phiên. Ứng dụng đã lưu trạng thái vào AsyncStorage và sẽ tự động đóng phiên trên máy chủ khi có mạng trở lại.",
+          type: "warning",
+        });
+        setTimeout(() => {
+          router.replace("/(host)");
+        }, 1200);
+      } else {
+        setAlertModal({
+          visible: true,
+          title: "Không thể đóng phiên",
+          message: err instanceof Error ? err.message : "Vui lòng thử lại sau.",
+          type: "danger",
+        });
+      }
     } finally {
       setIsClosing(false);
     }
