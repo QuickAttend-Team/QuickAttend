@@ -119,9 +119,11 @@ export default function ActiveSessionScreen() {
   const router = useRouter();
   const params = useLocalSearchParams<{
     sessionId?: string;
+    sessionCode?: string;
     title?: string;
     roomName?: string;
     duration?: string;
+    endsAt?: string;
   }>();
 
   const token = useSessionStore((state) => state.token);
@@ -227,7 +229,7 @@ export default function ActiveSessionScreen() {
         );
 
         if (data.session.status === "ACTIVE") {
-          setActiveSession(data.session.id);
+          setActiveSession(data.session.id, data.session.endsAt);
         } else {
           setActiveSession(null);
         }
@@ -285,9 +287,9 @@ export default function ActiveSessionScreen() {
   const isSessionActive = session ? session.status === "ACTIVE" : true;
 
   const { formatted: timerFormatted } = useRealtimeCountdown({
-    endsAt: session?.endsAt,
+    endsAt: session?.endsAt ?? (params.endsAt || undefined),
     initialMinutes: Number.isFinite(initialDuration) ? initialDuration : 15,
-    active: Boolean(session && isSessionActive),
+    active: Boolean((session || params.endsAt) && isSessionActive),
     onExpire: () => {
       setIsTimeUpOpen(true);
       void fetchSessionSnapshot({ silent: true });
@@ -317,6 +319,7 @@ export default function ActiveSessionScreen() {
     try {
       const updated = await sessionsApi.extend(token, session.id, 5);
       setSession(updated);
+      setActiveSession(updated.id, updated.endsAt);
       setAlertModal({
         visible: true,
         title: "Đã gia hạn +5 phút",

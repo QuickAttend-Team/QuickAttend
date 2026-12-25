@@ -11,6 +11,7 @@ interface PersistedSessionMeta {
   userRole: "ROLE_HOST" | "ROLE_GUEST" | null;
   user: AuthUserProfile | null;
   activeSessionId: number | null;
+  activeSessionEndsAt?: string | null;
 }
 
 async function saveToken(token: string | null): Promise<void> {
@@ -74,13 +75,19 @@ export interface SessionState {
   userRole: "ROLE_HOST" | "ROLE_GUEST" | null;
   user: AuthUserProfile | null;
   activeSessionId: number | null;
+  activeSessionEndsAt: string | null;
   isHydrated: boolean;
   setAuth: (token: string, role: "ROLE_HOST" | "ROLE_GUEST") => void;
   setAuthSession: (token: string, user: AuthUserProfile) => Promise<void>;
-  hydrateSession: () => Promise<{ token: string | null; userRole: "ROLE_HOST" | "ROLE_GUEST" | null; activeSessionId: number | null }>;
+  hydrateSession: () => Promise<{
+    token: string | null;
+    userRole: "ROLE_HOST" | "ROLE_GUEST" | null;
+    activeSessionId: number | null;
+    activeSessionEndsAt: string | null;
+  }>;
   logout: () => void;
   clearSession: () => Promise<void>;
-  setActiveSession: (id: number | null) => void;
+  setActiveSession: (id: number | null, endsAt?: string | null) => void;
 }
 
 export const useSessionStore = create<SessionState>((set, get) => ({
@@ -88,6 +95,7 @@ export const useSessionStore = create<SessionState>((set, get) => ({
   userRole: null,
   user: null,
   activeSessionId: null,
+  activeSessionEndsAt: null,
   isHydrated: false,
 
   setAuth: (token, userRole) => {
@@ -97,6 +105,7 @@ export const useSessionStore = create<SessionState>((set, get) => ({
       userRole,
       user: get().user,
       activeSessionId: get().activeSessionId,
+      activeSessionEndsAt: get().activeSessionEndsAt,
     });
   },
 
@@ -115,6 +124,7 @@ export const useSessionStore = create<SessionState>((set, get) => ({
         userRole: normalizedRole,
         user,
         activeSessionId: get().activeSessionId,
+        activeSessionEndsAt: get().activeSessionEndsAt,
       }),
     ]);
   },
@@ -127,37 +137,41 @@ export const useSessionStore = create<SessionState>((set, get) => ({
         userRole: null,
         user: null,
         activeSessionId: null,
+        activeSessionEndsAt: null,
         isHydrated: true,
       });
-      return { token: null, userRole: null, activeSessionId: null };
+      return { token: null, userRole: null, activeSessionId: null, activeSessionEndsAt: null };
     }
 
     const userRole = meta?.userRole ?? null;
     const activeSessionId = meta?.activeSessionId ?? null;
+    const activeSessionEndsAt = meta?.activeSessionEndsAt ?? null;
     set({
       token,
       userRole,
       user: meta?.user ?? null,
       activeSessionId,
+      activeSessionEndsAt,
       isHydrated: true,
     });
-    return { token, userRole, activeSessionId };
+    return { token, userRole, activeSessionId, activeSessionEndsAt };
   },
 
   logout: () => {
-    set({ token: null, userRole: null, user: null, activeSessionId: null });
+    set({ token: null, userRole: null, user: null, activeSessionId: null, activeSessionEndsAt: null });
     void saveToken(null);
     void AsyncStorage.removeItem(AUTH_META_KEY);
   },
 
   clearSession: async () => {
-    set({ token: null, userRole: null, user: null, activeSessionId: null });
+    set({ token: null, userRole: null, user: null, activeSessionId: null, activeSessionEndsAt: null });
     await Promise.all([saveToken(null), AsyncStorage.removeItem(AUTH_META_KEY)]);
   },
 
-  setActiveSession: (activeSessionId) => {
-    set({ activeSessionId });
+  setActiveSession: (activeSessionId, endsAt) => {
+    const nextEndsAt = activeSessionId ? (endsAt !== undefined ? endsAt : get().activeSessionEndsAt) : null;
+    set({ activeSessionId, activeSessionEndsAt: nextEndsAt });
     const { userRole, user } = get();
-    void saveMeta({ userRole, user, activeSessionId });
+    void saveMeta({ userRole, user, activeSessionId, activeSessionEndsAt: nextEndsAt });
   },
 }));

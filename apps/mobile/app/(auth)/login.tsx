@@ -10,7 +10,7 @@ import {
   ScrollView,
   ActivityIndicator,
 } from "react-native";
-import { useRouter } from "expo-router";
+import { useRouter, useLocalSearchParams } from "expo-router";
 import { Ionicons } from "@expo/vector-icons";
 import { loginSchema } from "@quickattend/contracts";
 import { getHardwareDeviceIdentifier } from "../../src/services/deviceBinding";
@@ -27,6 +27,7 @@ interface FieldErrors {
 
 export default function LoginScreen() {
   const router = useRouter();
+  const params = useLocalSearchParams<{ reason?: string }>();
   const setAuthSession = useSessionStore((state) => state.setAuthSession);
   const setActiveSession = useSessionStore((state) => state.setActiveSession);
   const { isOnline } = useRealtimeNetworkSync(null);
@@ -35,7 +36,11 @@ export default function LoginScreen() {
   const [password, setPassword] = useState("");
   const [showPassword, setShowPassword] = useState(false);
   const [fieldErrors, setFieldErrors] = useState<FieldErrors>({});
-  const [formError, setFormError] = useState<string | null>(null);
+  const [formError, setFormError] = useState<string | null>(() =>
+    params.reason === "session_expired"
+      ? "Phiên đăng nhập đã hết hạn. Vui lòng đăng nhập lại."
+      : null
+  );
   const [isSubmitting, setIsSubmitting] = useState(false);
 
   const validateInline = (nextEmail: string, nextPassword: string): FieldErrors => {
