@@ -19,13 +19,19 @@ import { CameraView, useCameraPermissions, type BarcodeScanningResult } from 'ex
 import { Ionicons } from '@expo/vector-icons';
 import { FONTS, COLORS, RADIUS } from '../../src/theme/typography';
 import { CustomAlertModal } from '../../src/components/CustomAlertModal';
-import { useLocation } from '../../src/hooks/useLocation';
+import { useLocation, type LocationCoordinates } from '../../src/hooks/useLocation';
 import {
   useRealtimeNetworkSync,
   enqueueRealtimeOfflineCheckIn,
 } from '../../src/hooks/useRealtimeNetworkSync';
-import { getHardwareDeviceIdentifier } from '../../src/services/deviceBinding';
-import { attendanceApi, ApiClientError } from '../../src/services/realtimeApi';
+import { getHardwareDeviceIdentifier, type DeviceInfo } from '../../src/services/deviceBinding';
+import {
+  attendanceApi,
+  sessionsApi,
+  ApiClientError,
+  type GuestActiveSessionDTO,
+} from '../../src/services/realtimeApi';
+import { track } from '../../src/services/monitoring';
 import { useSessionStore } from '../../src/stores/sessionStore';
 
 // Mock component simulating QR Matrix
@@ -62,10 +68,12 @@ function MockQRCodeGraphic() {
 export default function QRScannerScreen() {
   const router = useRouter();
   const token = useSessionStore((state) => state.token);
-  const { getCurrentLocation } = useLocation();
+  const user = useSessionStore((state) => state.user);
+  const { getCurrentLocation, coords: liveCoords } = useLocation();
   const { isOnline, refreshPendingCount } = useRealtimeNetworkSync(token);
   const [cameraPermission, requestCameraPermission] = useCameraPermissions();
 
+  const [deviceInfo, setDeviceInfo] = useState<DeviceInfo | null>(null);
   const [torchEnabled, setTorchEnabled] = useState(false);
   const [manualCodeModalVisible, setManualCodeModalVisible] = useState(false);
   const [manualCode, setManualCode] = useState('');
@@ -87,21 +95,34 @@ export default function QRScannerScreen() {
   });
 
   useEffect(() => {
+    let mounted = true;
+    void getHardwareDeviceIdentifier().then((info) => {
+      if (mounted) setDeviceInfo(info);
+    });
+    return () => {
+      mounted = false;
+    };
+  }, []);
+
+  useEffect(() => {
     if (cameraPermission && !cameraPermission.granted && cameraPermission.canAskAgain) {
       void requestCameraPermission();
     }
   }, [cameraPermission, requestCameraPermission]);
 
   const submitSessionCheckIn = async (rawCode: string) => {
-    const cleanCode = rawCode.replace(/\s+/g, '').trim();
-    if (!cleanCode) return;
+    const normalized = rawCode
+      .replace(/^quickattend:\/\/session\//i, '')
+      .replace(/\s+/g, '')
+      .trim();
+    if (!normalized) return;
 
-    const parsedSessionId = Number.parseInt(cleanCode, 10);
-    if (!Number.isFinite(parsedSessionId) || parsedSessionId <= 0) {
+    const parsedNumeric = Number.parseInt(normalized, 10);
+    if (!Number.isFinite(parsedNumeric) || parsedNumeric <= 0) {
       setAlertConfig({
         visible: true,
         title: 'Mã phiên không hợp lệ',
-        message: 'Vui lòng nhập mã phiên số hợp lệ do giảng viên cung cấp.',
+        message: 'Vui lòng nhập hoặc quét mã phiên 6 số hợp lệ do giảng viên cung cấp.',
         type: 'warning',
       });
       setScanned(false);
@@ -109,6 +130,11 @@ export default function QRScannerScreen() {
     }
 
     setIsSubmitting(true);
+    let capturedLoc: LocationCoordinates | null = null;
+    let resolvedSessionId: number | null = null;
+    let resolvedTitle = `Phiên #${normalized}`;
+    let resolvedRoom = 'Điểm danh qua mã phiên';
+
     try {
       const loc = await getCurrentLocation();
       if (!loc) {
@@ -129,18 +155,36 @@ export default function QRScannerScreen() {
         return;
       }
 
-      const device = await getHardwareDeviceIdentifier();
+      capturedLoc = loc;
+      const device = deviceInfo ?? (await getHardwareDeviceIdentifier());
+      setDeviceInfo(device);
       const clientTimestamp = new Date().toISOString();
       const displayTime = new Date().toLocaleTimeString('vi-VN', {
         hour: '2-digit',
         minute: '2-digit',
       });
 
-      if (!isOnline || !token) {
+      if (!token) {
+        setAlertConfig({
+          visible: true,
+          title: 'Cần đăng nhập Sinh viên',
+          message: 'Vui lòng đăng nhập tài khoản Sinh viên trước khi quét mã điểm danh.',
+          type: 'warning',
+          confirmText: 'Đăng nhập',
+          onConfirm: () => {
+            setAlertConfig((prev) => ({ ...prev, visible: false }));
+            router.replace('/(auth)/login');
+          },
+        });
+        setScanned(false);
+        return;
+      }
+
+      if (!isOnline) {
         await enqueueRealtimeOfflineCheckIn({
-          sessionId: parsedSessionId,
-          courseTitle: `Phiên #${cleanCode}`,
-          roomName: 'Điểm danh qua mã phiên',
+          sessionId: parsedNumeric,
+          courseTitle: resolvedTitle,
+          roomName: resolvedRoom,
           deviceUuid: device.deviceUuid,
           latitude: loc.latitude,
           longitude: loc.longitude,
@@ -150,6 +194,7 @@ export default function QRScannerScreen() {
           displayTime,
         });
         await refreshPendingCount();
+        track('guest_checkin_queued', { mode: 'live' });
         setManualCodeModalVisible(false);
         setAlertConfig({
           visible: true,
@@ -166,8 +211,34 @@ export default function QRScannerScreen() {
         return;
       }
 
+      // Resolve 6-digit sessionCode to database session.id before submitting check-in
+      const activeByCode = await sessionsApi.getActiveForGuest(token, normalized);
+      let matched: GuestActiveSessionDTO | null = activeByCode.sessions[0] ?? null;
+      if (!matched) {
+        const allActive = await sessionsApi.getActiveForGuest(token);
+        matched =
+          allActive.sessions.find(
+            (s) => s.sessionCode === normalized || s.id === parsedNumeric
+          ) ?? null;
+      }
+
+      if (!matched) {
+        setScanned(false);
+        setAlertConfig({
+          visible: true,
+          title: 'Không tìm thấy phiên đang mở',
+          message: `Không có phiên điểm danh nào đang hoạt động với mã "${normalized}". Vui lòng kiểm tra lại mã phiên trên màn hình giảng viên.`,
+          type: 'warning',
+        });
+        return;
+      }
+
+      resolvedSessionId = matched.id;
+      resolvedTitle = matched.title;
+      resolvedRoom = matched.roomName;
+
       const result = await attendanceApi.checkIn(token, {
-        sessionId: parsedSessionId,
+        sessionId: matched.id,
         deviceUuid: device.deviceUuid,
         latitude: loc.latitude,
         longitude: loc.longitude,
@@ -177,13 +248,18 @@ export default function QRScannerScreen() {
         clientTimestamp,
       });
 
+      track('guest_checkin_completed', { mode: 'live' });
       setManualCodeModalVisible(false);
 
-      if (result.record.status === 'VALID') {
+      if (result.record.status === 'VALID' || result.record.status === 'FLAGGED') {
+        const flaggedSuffix =
+          result.record.status === 'FLAGGED'
+            ? ' (Tín hiệu GPS yếu — đã ghi nhận ở trạng thái cần đối soát).'
+            : '.';
         setAlertConfig({
           visible: true,
           title: 'Điểm danh thành công!',
-          message: `Đã ghi nhận có mặt tại ${result.session.title} (${result.session.roomName}).`,
+          message: `Đã ghi nhận có mặt tại ${result.session.title} (${result.session.roomName})${flaggedSuffix}`,
           type: 'success',
           confirmText: 'Hoàn tất',
           onConfirm: () => {
@@ -201,16 +277,17 @@ export default function QRScannerScreen() {
         });
       }
     } catch (err) {
-      if (err instanceof ApiClientError && err.isNetworkError) {
-        const device = await getHardwareDeviceIdentifier();
+      if (err instanceof ApiClientError && err.isNetworkError && capturedLoc) {
+        const device = deviceInfo ?? (await getHardwareDeviceIdentifier());
         await enqueueRealtimeOfflineCheckIn({
-          sessionId: parsedSessionId,
-          courseTitle: `Phiên #${cleanCode}`,
-          roomName: 'Điểm danh qua mã phiên',
+          sessionId: resolvedSessionId ?? parsedNumeric,
+          courseTitle: resolvedTitle,
+          roomName: resolvedRoom,
           deviceUuid: device.deviceUuid,
-          latitude: 0,
-          longitude: 0,
-          isMocked: false,
+          latitude: capturedLoc.latitude,
+          longitude: capturedLoc.longitude,
+          isMocked: capturedLoc.isMocked,
+          accuracy: capturedLoc.accuracy ?? undefined,
           clientTimestamp: new Date().toISOString(),
           displayTime: new Date().toLocaleTimeString('vi-VN', {
             hour: '2-digit',
@@ -218,14 +295,16 @@ export default function QRScannerScreen() {
           }),
         });
         await refreshPendingCount();
+        track('guest_checkin_queued', { mode: 'live' });
         setManualCodeModalVisible(false);
         setAlertConfig({
           visible: true,
           title: 'Đã lưu tạm ngoại tuyến',
-          message: 'Mất kết nối mạng. Dữ liệu điểm danh sẽ tự động gửi lại khi có mạng.',
+          message: 'Mất kết nối mạng. Dữ liệu điểm danh kèm tọa độ GPS đã được lưu và sẽ tự động gửi lại khi có mạng.',
           type: 'warning',
         });
       } else {
+        track('guest_checkin_dropped', { mode: 'live', result: 'failed' });
         setScanned(false);
         const msg = err instanceof Error ? err.message : 'Điểm danh thất bại.';
         setAlertConfig({
@@ -320,10 +399,10 @@ export default function QRScannerScreen() {
         {/* Course Info Card */}
         <View style={styles['scanner-info__card_01']}>
           <Text style={styles['scanner-info__title_01']}>
-            Lập trình Mobile • IT001
+            Quét QR hoặc nhập mã phiên 6 số
           </Text>
           <Text style={styles['scanner-info__subtitle_01']}>
-            Phòng A201 • Ca sáng (09:00 - 11:30)
+            {user ? `${user.fullName} • ${user.email}` : 'Xác thực GPS & Hardware UUID tự động'}
           </Text>
         </View>
 
@@ -413,7 +492,9 @@ export default function QRScannerScreen() {
             <View style={styles['scanner-verify__content_01']}>
               <Text style={styles['scanner-verify__item_title_01']}>Định vị GPS</Text>
               <Text style={styles['scanner-verify__item_desc_01']}>
-                Trong bán kính lớp học (~14m)
+                {liveCoords
+                  ? `Đã định vị (sai số ±${Math.round(liveCoords.accuracy ?? 0)}m)`
+                  : 'Tự động xác thực bán kính phòng học khi điểm danh'}
               </Text>
             </View>
             <Ionicons name="checkmark-circle" size={24} color="#34D399" />
@@ -427,7 +508,9 @@ export default function QRScannerScreen() {
             <View style={styles['scanner-verify__content_02']}>
               <Text style={styles['scanner-verify__item_title_02']}>Thiết bị hợp lệ</Text>
               <Text style={styles['scanner-verify__item_desc_02']}>
-                Xiaomi 14T • SV: 20260101
+                {deviceInfo
+                  ? `${deviceInfo.deviceName} • ${deviceInfo.deviceUuid.slice(0, 8)}•••`
+                  : 'Đang đọc Hardware UUID...'}
               </Text>
             </View>
             <Ionicons name="checkmark-circle" size={24} color="#34D399" />

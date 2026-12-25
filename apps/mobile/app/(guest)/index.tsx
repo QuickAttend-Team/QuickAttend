@@ -231,12 +231,14 @@ export default function GuestAttendanceScreen() {
     if (!activeSession || !token) return;
 
     setIsVerifying(true);
+    let capturedLoc: LocationCoordinates | null = null;
     try {
       const device = deviceInfo ?? (await getHardwareDeviceIdentifier());
       setDeviceInfo(device);
 
-      const loc = (await getCurrentLocation()) ?? currentGps;
+      const loc = await getCurrentLocation();
       if (!loc) {
+        setLiveCoords(null);
         setIsVerifying(false);
         setAlertConfig({
           visible: true,
@@ -255,6 +257,7 @@ export default function GuestAttendanceScreen() {
         return;
       }
 
+      capturedLoc = loc;
       setLiveCoords(loc);
 
       const nowIso = new Date().toISOString();
@@ -341,7 +344,7 @@ export default function GuestAttendanceScreen() {
         if (err.isNetworkError) {
           // Automatic fallback to persistent Offline Queue on network drop
           const device = deviceInfo ?? (await getHardwareDeviceIdentifier());
-          const fallbackLoc = currentGps;
+          const fallbackLoc = capturedLoc;
           const nowIso = new Date().toISOString();
           const nowDisplay = new Date().toLocaleTimeString("vi-VN", {
             hour: "2-digit",
@@ -601,8 +604,16 @@ export default function GuestAttendanceScreen() {
             <TouchableOpacity
               style={styles.codeSearchBtn}
               onPress={() => void loadActiveSessions({ refreshing: true, code: sessionCodeFilter })}
+              accessibilityLabel="Tìm theo mã phiên"
             >
               <Ionicons name="search" size={17} color="#FFFFFF" />
+            </TouchableOpacity>
+            <TouchableOpacity
+              style={styles.qrScanBtn}
+              onPress={() => router.push("/(guest)/scan")}
+              accessibilityLabel="Quét mã QR hoặc nhập mã phiên"
+            >
+              <MaterialCommunityIcons name="qrcode-scan" size={18} color={COLORS.cardDark} />
             </TouchableOpacity>
           </View>
         ) : null}
@@ -1189,6 +1200,16 @@ const styles = StyleSheet.create({
     height: 44,
     borderRadius: 22,
     backgroundColor: COLORS.cardDark,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  qrScanBtn: {
+    width: 44,
+    height: 44,
+    borderRadius: 22,
+    backgroundColor: "#FFFFFF",
+    borderWidth: 1,
+    borderColor: "#E2E8F0",
     alignItems: "center",
     justifyContent: "center",
   },

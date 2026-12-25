@@ -24,15 +24,16 @@ import {
   EmptyStateView,
   ErrorStateView,
 } from "../../src/components/AppStateViews";
-import { delegationService } from "../../src/services/delegationService";
 import {
   ApiClientError,
+  delegationsApi,
   sessionsApi,
   type AttendanceRecordDTO,
   type AttendanceSummaryDTO,
   type SessionDTO,
   type SessionHeartbeatAlertDTO,
 } from "../../src/services/realtimeApi";
+import { track } from "../../src/services/monitoring";
 import {
   savePendingCloseSessionId,
   clearPendingCloseSessionId,
@@ -381,15 +382,22 @@ export default function ActiveSessionScreen() {
 
   const handleDelegateConfirm = async (email: string, hours: number) => {
     if (!session) return;
+    if (!token) {
+      setAlertModal({
+        visible: true,
+        title: "Cần đăng nhập",
+        message: "Vui lòng đăng nhập tài khoản Giảng viên để bàn giao quyền quản lý phiên.",
+        type: "warning",
+      });
+      return;
+    }
     try {
-      const response = await delegationService.delegate(
-        {
-          sessionId: session.id,
-          receiverEmail: email,
-          durationHours: hours,
-        },
-        token ?? undefined
-      );
+      const response = await delegationsApi.create(token, {
+        sessionId: session.id,
+        receiverEmail: email.trim().toLowerCase(),
+        durationHours: hours,
+      });
+      track("delegation_created", { mode: "live" });
       setAlertModal({
         visible: true,
         title: "Ủy quyền thành công",
