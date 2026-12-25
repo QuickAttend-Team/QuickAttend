@@ -53,12 +53,14 @@ jobs:
         working-directory: apps/mobile
         env:
           EXPO_PUBLIC_API_URL: https://quickattend-api.onrender.com/api
+          EXPO_PROJECT_ROOT: ${{ github.workspace }}/apps/mobile
         run: npx expo prebuild --platform android --clean --no-install
 
       - name: Assemble Standalone Release APK
         working-directory: apps/mobile/android
         env:
           EXPO_PUBLIC_API_URL: https://quickattend-api.onrender.com/api
+          EXPO_PROJECT_ROOT: ${{ github.workspace }}/apps/mobile
           SENTRY_DISABLE_AUTO_UPLOAD: "true"
           NODE_ENV: production
         run: |
