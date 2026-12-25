@@ -61,7 +61,7 @@ Ghi kết quả thực thi trên APK độc lập theo từng bản build. Cột
 | 16 · US07 | Mất mạng lúc gửi, cho API trả lỗi rồi thử lại | Giữ bản lỗi, tăng số lần thử, không ghi trùng | Chưa chạy | Đã thử phản hồi hỗn hợp và mất mạng trong test mobile, cần kiểm tra API thật |
 | 17 · US08 | Xác nhận đúng thiết bị rồi thử lại cùng ca | Hiện kết quả và giờ chính xác, không tăng sĩ số lần hai | Chưa chạy | Kiểm tra trùng qua API và sĩ số |
 | 18 · US08 | Ngoài bán kính, GPS giả hoặc thiết bị khác | Nêu đúng lý do, không ghi hợp lệ, cho thử lại | APK chưa chạy | [Expo Go từ chối đúng ngoài vùng và API cục bộ cho thử lại](geofence-2026-12-25.md). Cần thử lại cùng phiên trên thiết bị |
-| 19 · US07–08 | Đo tại tầng trệt, tầng cao và phòng kín, 5 lần mỗi nơi cho từng bán kính | Đối chiếu trong/ngoài với vị trí chuẩn, ghi độ lệch theo mét và số lần từ chối nhầm | Chưa chạy | Cần đi thực địa |
+| 19 · US07–08 | Đo tại tầng trệt, tầng cao và phòng kín, 5 lần mỗi nơi cho từng bán kính | Đối chiếu trong/ngoài với vị trí chuẩn, ghi độ lệch theo mét và số lần từ chối nhầm | APK chưa chạy | [Expo Go · 1 mẫu ngồi yên, lệch khoảng 3 m](geofence-2026-12-25.md). Cần đo lặp theo môi trường và bán kính |
 | 20 · #64 | Chạy các bước [xác minh dashboard](monitoring.md) | Có sự kiện tương tác và kỹ thuật, tách demo, không lộ dữ liệu cá nhân | Chưa chạy | [Đã nhận sự kiện Expo Go và API](README.md). Chờ APK có DSN |
 
 ## Lỗi phát hiện và tiêu chí phát hành
