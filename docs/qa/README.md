@@ -2,6 +2,8 @@
 
 **Milestone 3 · 24–25/12/2026 · Expo Go SDK 52 · UTC+7**
 
+**[Điểm danh GPS ngày 25/12](geofence-2026-12-25.md)** · Hai phiên trên Expo Go cho kết quả đúng khi đứng ngoài và trong vùng. 81/81 kiểm thử API và mobile cùng 8/8 kịch bản PostgreSQL đạt cục bộ sau khi sửa trạng thái phiên bị từ chối. Chờ kiểm tra lại trên máy chủ đã triển khai và APK độc lập.
+
 **[Kiểm tra lại ngày 25/12](retest-2026-12-25.md)** · Người thử xác nhận **#73 và #74 đều đạt trên điện thoại Android qua Expo Go**. [72/72 kiểm thử cục bộ đạt](test-results-2026-12-25.md), gồm 55 ca API và 17 ca mobile. Còn chờ nghiệm thu APK độc lập.
 
 ## Đợt đầu ngày 24/12

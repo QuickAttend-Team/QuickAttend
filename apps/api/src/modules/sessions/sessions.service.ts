@@ -1,4 +1,5 @@
 import {
+  ATTENDANCE_STATUS,
   DELEGATION_STATUS,
   SESSION_STATUS,
   USER_ROLES,
@@ -334,13 +335,19 @@ export async function getActiveSessions(user: SessionPayload, sessionCode?: stri
   });
 
   return {
-    sessions: activeSessions.map((s) => ({
-      ...serializeSession(s, now),
-      hostName: s.host.fullName,
-      alreadyCheckedIn: s.attendances.length > 0,
-      myAttendanceStatus: s.attendances[0]?.status ?? null,
-      myCheckedInAt: s.attendances[0]?.checkedInAt.toISOString() ?? null,
-    })),
+    sessions: activeSessions.map((s) => {
+      const record = s.attendances[0];
+      // Rejections are retained for review. Only accepted attempts block another check-in.
+      const alreadyCheckedIn =
+        record?.status === ATTENDANCE_STATUS.VALID || record?.status === ATTENDANCE_STATUS.FLAGGED;
+      return {
+        ...serializeSession(s, now),
+        hostName: s.host.fullName,
+        alreadyCheckedIn,
+        myAttendanceStatus: record?.status ?? null,
+        myCheckedInAt: alreadyCheckedIn ? record.checkedInAt.toISOString() : null,
+      };
+    }),
   };
 }
 

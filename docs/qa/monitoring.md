@@ -16,6 +16,8 @@ Khi đổi DSN, làm mới cache Metro. Ví dụ kiểm tra bundle Android từ 
 
 ## Đọc số liệu
 
+Với bản mobile đã cập nhật, lọc `client` theo `expo_go_android`, `expo_go_ios`, `android`, `ios`, `web` hoặc `other`. Nhãn `android` có thể gồm bản phát triển, nên ghi thêm mã build của APK trong biên bản. Với ngoại lệ JS, `error_kind` phân loại cục bộ thành `splash_hide_unavailable`, `splash_prevent_unavailable` hoặc `other`. Chỉ gửi nhãn cố định. Sự kiện cũ thiếu nhãn này chưa đủ để kết luận nguyên nhân.
+
 Lọc theo tag `metric` và đếm **event**, không đếm nhóm lỗi. Dùng cùng khoảng thời gian và cùng bản thử. Tách `mode:demo` khỏi `mode:live`. Tỷ lệ có mẫu số bằng 0 được ghi là chưa có dữ liệu. Chỉ số đo lượt thao tác, không suy ra số người dùng duy nhất.
 
 | Chỉ số | Cách tính và phạm vi |

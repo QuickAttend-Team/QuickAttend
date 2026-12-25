@@ -18,12 +18,13 @@ pnpm test
 | Phạm vi tự động | Tệp kiểm thử trong `apps/api/tests` nếu không ghi khác | Giới hạn |
 | --- | --- | --- |
 | Tài khoản, thiết bị | `identity.test.ts`, `authMiddleware.test.ts`, `deviceBinding.test.ts` | Định dạng dữ liệu, xác thực JWT, phân quyền và luật liên kết. Chưa kiểm tra OTP thật. |
-| Mẫu, phiên | `templates.test.ts`, `sessionContracts.test.ts`, `sessions.test.ts`, `sessionRecovery.test.ts` | Schema, thời gian, quyền quản lý và tổng hợp sĩ số. Chưa thử ghi và đọc lại từ PostgreSQL. |
+| Mẫu, phiên | `templates.test.ts`, `sessionContracts.test.ts`, `sessions.test.ts`, `sessionRecovery.test.ts` | Schema, thời gian, quyền quản lý và tổng hợp sĩ số. |
+| Tích hợp API | [integration/attendance.test.ts](../../apps/api/tests/integration/attendance.test.ts) | [Chạy riêng bằng Docker](geofence-2026-12-25.md) với `pnpm --filter @quickattend/api test:postgres`. Kiểm tra HTTP và dữ liệu PostgreSQL tạm. |
 | HTTP sau PR #72 | `http.test.ts` | Kiểm tra 401 khi thiếu xác thực ở `/api/v1/auth/me`, `/api/v1/templates` và `/api/v1/sessions/active`. |
 | Bàn giao | `delegation.test.ts`, `http.test.ts` | HTTP Express thật, lưu trong bộ nhớ. Chưa kiểm tra hai thiết bị đồng thời. |
 | Điểm danh và GPS | `attendance.test.ts`, `geofence.test.ts` | Schema, dữ liệu đồng bộ, thuật toán, mã thiết bị. Chưa đối chiếu bản ghi PostgreSQL từ điện thoại. |
 | Giám sát | `monitoring.test.ts`, `http.test.ts` | Lọc dữ liệu, HTTP và SDK Node gửi sự kiện tới localhost. Dùng phản hồi mô phỏng cho một số lỗi API. |
-| Mobile | `apps/mobile/tests/` gồm `countdown.test.tsx`, `sessionRecovery.test.tsx`, `offlineSync.test.tsx` | Hook và màn hình thật với đồng hồ, lưu trữ, mạng và chuyển trạng thái mô phỏng. |
+| Mobile | `apps/mobile/tests/` gồm `countdown.test.tsx`, `sessionRecovery.test.tsx`, `offlineSync.test.tsx`, `monitoring.test.ts` | Hook, màn hình và bộ lọc Sentry với đồng hồ, lưu trữ, mạng, SDK và chuyển trạng thái mô phỏng. |
 
 ## Xác minh đóng gói cục bộ
 
@@ -53,13 +54,13 @@ Ghi kết quả thực thi trên APK độc lập theo từng bản build. Cột
 | 09 · US05 | H1 giao mẫu cho H2, H2 mở phiên, H1 thu hồi | H2 nhận đúng ca, mất quyền sau thu hồi hoặc hết hạn | Chưa chạy | Cần hai máy |
 | 10 · US05 | Tự bàn giao, dùng email sai, tắt API khi gửi | Không báo thành công khi API từ chối hoặc mất kết nối | Chưa chạy | Mobile có nhánh trả thành công giả |
 | 11 · US06 | G1 trong vùng, G2 ngoài vùng, H1 theo dõi rồi đóng phiên | Đếm đúng, phân loại chính xác, chặn lượt sau khi đóng | Chưa chạy | So sánh màn hình giảng viên với danh sách từ API |
-| 12 · US07 | G1 trong vùng, GPS sẵn sàng, chạm điểm danh | Phản hồi dưới 3 giây, không cần quét QR, ghi đúng một lần | Chưa chạy | Đo trên máy thật và kiểm tra bản ghi phía máy chủ |
+| 12 · US07 | G1 trong vùng, GPS sẵn sàng, chạm điểm danh | Phản hồi dưới 3 giây, không cần quét QR, ghi đúng một lần | APK chưa chạy | [Expo Go báo thành công ở khoảng 3 m](geofence-2026-12-25.md). Cần đo thời gian và kiểm tra bản ghi phía máy chủ |
 | 13 · US07 | Từ chối GPS, tắt định vị, bật lại và thử lại | Không báo có mặt khi thiếu GPS, cho khôi phục quyền | Chưa chạy | Kiểm tra GPS của Guest khi đã từng lấy được tọa độ và khi chưa cấp quyền |
 | 14 · US07 | Từ chối Camera khi quét QR, trở về luồng GPS | Không crash, hướng dẫn cấp quyền, GPS vẫn dùng được | Chưa chạy | Dùng máy quét expo-camera và từ chối quyền |
 | 15 · US07 | Mất mạng lúc xác nhận, mở lại app, kết nối lại hai lần | Lưu đúng một bản, chỉ xóa sau khi server xác nhận | Chưa chạy | [Đã thử tự động](retest-2026-12-25.md) · Cần đối chiếu bản ghi trên server |
 | 16 · US07 | Mất mạng lúc gửi, cho API trả lỗi rồi thử lại | Giữ bản lỗi, tăng số lần thử, không ghi trùng | Chưa chạy | Đã thử phản hồi hỗn hợp và mất mạng trong test mobile, cần kiểm tra API thật |
 | 17 · US08 | Xác nhận đúng thiết bị rồi thử lại cùng ca | Hiện kết quả và giờ chính xác, không tăng sĩ số lần hai | Chưa chạy | Kiểm tra trùng qua API và sĩ số |
-| 18 · US08 | Ngoài bán kính, GPS giả hoặc thiết bị khác | Nêu đúng lý do, không ghi hợp lệ, cho thử lại | Chưa chạy | Kiểm tra cả thông điệp và trạng thái bản ghi |
+| 18 · US08 | Ngoài bán kính, GPS giả hoặc thiết bị khác | Nêu đúng lý do, không ghi hợp lệ, cho thử lại | APK chưa chạy | [Expo Go từ chối đúng ngoài vùng và API cục bộ cho thử lại](geofence-2026-12-25.md). Cần thử lại cùng phiên trên thiết bị |
 | 19 · US07–08 | Đo tại tầng trệt, tầng cao và phòng kín, 5 lần mỗi nơi cho từng bán kính | Đối chiếu trong/ngoài với vị trí chuẩn, ghi độ lệch theo mét và số lần từ chối nhầm | Chưa chạy | Cần đi thực địa |
 | 20 · #64 | Chạy các bước [xác minh dashboard](monitoring.md) | Có sự kiện tương tác và kỹ thuật, tách demo, không lộ dữ liệu cá nhân | Chưa chạy | [Đã nhận sự kiện Expo Go và API](README.md). Chờ APK có DSN |
 
