@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from "react";
 import { View, Text, TouchableOpacity, StyleSheet, ActivityIndicator, ScrollView } from "react-native";
+import { SafeAreaView } from "react-native-safe-area-context";
 import { useRouter } from "expo-router";
 import { Ionicons, MaterialCommunityIcons } from "@expo/vector-icons";
 import { useSessionStore } from "../src/stores/sessionStore";
@@ -148,99 +149,101 @@ export default function HomeScreen() {
   }
 
   return (
-    <ScrollView
-      style={styles.screen}
-      contentContainerStyle={styles.container}
-      showsVerticalScrollIndicator={false}
-    >
-      {/* Brand Header */}
-      <View style={styles.heroHeader}>
-        <View style={styles.logoRow}>
-          <View style={styles.logoIconCircle}>
-            <Ionicons name="stopwatch-outline" size={22} color="#FFFFFF" />
-            <View style={styles.logoAccentDot} />
+    <SafeAreaView style={styles.screen} edges={["top"]}>
+      <ScrollView
+        style={styles.screen}
+        contentContainerStyle={styles.container}
+        showsVerticalScrollIndicator={false}
+      >
+        {/* Brand Header */}
+        <View style={styles.heroHeader}>
+          <View style={styles.logoRow}>
+            <View style={styles.logoIconCircle}>
+              <Ionicons name="stopwatch-outline" size={22} color="#FFFFFF" />
+              <View style={styles.logoAccentDot} />
+            </View>
+            <Text style={styles.logoText}>
+              quickattend<Text style={styles.logoDot}>.</Text>
+            </Text>
           </View>
-          <Text style={styles.logoText}>
-            quickattend<Text style={styles.logoDot}>.</Text>
+
+          <Text style={styles.title}>Điểm danh một chạm, chuẩn xác từng giây</Text>
+          <Text style={styles.subtitle}>
+            Xác thực vị trí lớp học, định danh thiết bị và bàn giao dạy thay nhanh chóng.
           </Text>
         </View>
 
-        <Text style={styles.title}>Điểm danh 1 chạm, chuẩn xác từng giây</Text>
-        <Text style={styles.subtitle}>
-          Định vị GPS Geofencing kết hợp Khóa phần cứng thiết bị và Bàn giao quyền dạy thay tức thì.
-        </Text>
-      </View>
-
-      {/* Feature Highlights */}
-      <View style={styles.featureCard}>
-        <View style={styles.featureRow}>
-          <View style={styles.featureIconBadge}>
-            <Ionicons name="flash-outline" size={18} color={COLORS.primaryGreenDark} />
+        {/* Feature Highlights */}
+        <View style={styles.featureCard}>
+          <View style={styles.featureRow}>
+            <View style={styles.featureIconBadge}>
+              <Ionicons name="flash-outline" size={18} color={COLORS.primaryGreenDark} />
+            </View>
+            <View style={styles.featureTextWrap}>
+              <Text style={styles.featureTitle}>Mở phiên và điểm danh nhanh</Text>
+              <Text style={styles.featureDesc}>Giảng viên tạo ca và sinh viên xác nhận chỉ với một chạm.</Text>
+            </View>
           </View>
-          <View style={styles.featureTextWrap}>
-            <Text style={styles.featureTitle}>Mở phiên & Điểm danh 1 chạm</Text>
-            <Text style={styles.featureDesc}>Giảng viên tạo ca dưới 5 giây, sinh viên xác nhận dưới 3 giây.</Text>
-          </View>
-        </View>
 
-        <View style={styles.divider} />
+          <View style={styles.divider} />
 
-        <View style={styles.featureRow}>
-          <View style={styles.featureIconBadge}>
-            <MaterialCommunityIcons name="shield-check-outline" size={18} color={COLORS.primaryGreenDark} />
-          </View>
-          <View style={styles.featureTextWrap}>
-            <Text style={styles.featureTitle}>Chống điểm danh hộ đa lớp</Text>
-            <Text style={styles.featureDesc}>Kết hợp bán kính GPS 20–100m, Hardware UUID & lưu ngoại tuyến.</Text>
+          <View style={styles.featureRow}>
+            <View style={styles.featureIconBadge}>
+              <MaterialCommunityIcons name="shield-check-outline" size={18} color={COLORS.primaryGreenDark} />
+            </View>
+            <View style={styles.featureTextWrap}>
+              <Text style={styles.featureTitle}>Chống điểm danh hộ</Text>
+              <Text style={styles.featureDesc}>Kiểm tra phạm vi lớp học, khóa thiết bị và hỗ trợ lưu ngoại tuyến.</Text>
+            </View>
           </View>
         </View>
-      </View>
 
-      {/* Primary Auth Actions */}
-      <View style={styles.buttonContainer}>
-        <TouchableOpacity
-          style={[styles.button, styles.primaryButton]}
-          onPress={() => router.push("/(auth)/login")}
-          activeOpacity={0.88}
-        >
-          <Ionicons name="log-in-outline" size={19} color={COLORS.primaryGreen} style={{ marginRight: 8 }} />
-          <Text style={styles.primaryButtonText}>Đăng nhập tài khoản</Text>
-        </TouchableOpacity>
-
-        <TouchableOpacity
-          style={[styles.button, styles.secondaryButton]}
-          onPress={() => router.push("/(auth)/register")}
-          activeOpacity={0.85}
-        >
-          <Ionicons name="person-add-outline" size={18} color={COLORS.textDark} style={{ marginRight: 8 }} />
-          <Text style={styles.secondaryButtonText}>Đăng ký Giảng viên / Sinh viên</Text>
-        </TouchableOpacity>
-      </View>
-
-      {/* Subtle Role Preview Section */}
-      <View style={styles.previewSection}>
-        <Text style={styles.previewCaption}>HOẶC XEM NHANH GIAO DIỆN</Text>
-        <View style={styles.previewRow}>
+        {/* Primary Auth Actions */}
+        <View style={styles.buttonContainer}>
           <TouchableOpacity
-            style={styles.previewChip}
-            onPress={() => router.push("/(host)")}
-            activeOpacity={0.8}
+            style={[styles.button, styles.primaryButton]}
+            onPress={() => router.push("/(auth)/login")}
+            activeOpacity={0.88}
           >
-            <Ionicons name="school-outline" size={15} color={COLORS.textMuted} style={{ marginRight: 6 }} />
-            <Text style={styles.previewChipText}>Giảng viên (Host)</Text>
+            <Ionicons name="log-in-outline" size={19} color={COLORS.primaryGreen} style={{ marginRight: 8 }} />
+            <Text style={styles.primaryButtonText}>Đăng nhập</Text>
           </TouchableOpacity>
 
           <TouchableOpacity
-            style={styles.previewChip}
-            onPress={() => router.push("/(guest)")}
-            activeOpacity={0.8}
+            style={[styles.button, styles.secondaryButton]}
+            onPress={() => router.push("/(auth)/register")}
+            activeOpacity={0.85}
           >
-            <Ionicons name="person-outline" size={15} color={COLORS.textMuted} style={{ marginRight: 6 }} />
-            <Text style={styles.previewChipText}>Sinh viên (Guest)</Text>
+            <Ionicons name="person-add-outline" size={18} color={COLORS.textDark} style={{ marginRight: 8 }} />
+            <Text style={styles.secondaryButtonText}>Đăng ký</Text>
           </TouchableOpacity>
         </View>
-      </View>
-    </ScrollView>
+
+        {/* Subtle Role Preview Section */}
+        <View style={styles.previewSection}>
+          <Text style={styles.previewCaption}>XEM NHANH GIAO DIỆN</Text>
+          <View style={styles.previewRow}>
+            <TouchableOpacity
+              style={styles.previewChip}
+              onPress={() => router.push("/(host)")}
+              activeOpacity={0.8}
+            >
+              <Ionicons name="school-outline" size={15} color={COLORS.textMuted} style={{ marginRight: 6 }} />
+              <Text style={styles.previewChipText}>Giảng viên</Text>
+            </TouchableOpacity>
+
+            <TouchableOpacity
+              style={styles.previewChip}
+              onPress={() => router.push("/(guest)")}
+              activeOpacity={0.8}
+            >
+              <Ionicons name="person-outline" size={15} color={COLORS.textMuted} style={{ marginRight: 6 }} />
+              <Text style={styles.previewChipText}>Sinh viên</Text>
+            </TouchableOpacity>
+          </View>
+        </View>
+      </ScrollView>
+    </SafeAreaView>
   );
 }
 
@@ -267,7 +270,7 @@ const styles = StyleSheet.create({
     flexGrow: 1,
     justifyContent: "center",
     paddingHorizontal: 24,
-    paddingTop: 64,
+    paddingTop: 24,
     paddingBottom: 36,
   },
   heroHeader: {

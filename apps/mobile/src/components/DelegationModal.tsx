@@ -8,7 +8,9 @@ import {
   Modal,
   ActivityIndicator,
 } from "react-native";
+import { Ionicons } from "@expo/vector-icons";
 import { EDU_EMAIL_REGEX } from "@quickattend/contracts";
+import { FONTS, COLORS, RADIUS } from "../theme/typography";
 
 export interface DelegationModalProps {
   visible: boolean;
@@ -39,12 +41,12 @@ export function DelegationModal({
     const trimmedEmail = email.trim().toLowerCase();
 
     if (!trimmedEmail) {
-      setErrorMessage("Vui lòng nhập email giảng viên dạy thay");
+      setErrorMessage("Vui lòng nhập email giảng viên dạy thay.");
       return;
     }
 
     if (!EDU_EMAIL_REGEX.test(trimmedEmail)) {
-      setErrorMessage("Email giảng viên phải thuộc tên miền .edu hoặc .edu.vn (VD: colleague@hcmut.edu.vn)");
+      setErrorMessage("Email giảng viên phải có đuôi .edu hoặc .edu.vn.");
       return;
     }
 
@@ -55,7 +57,7 @@ export function DelegationModal({
       setEmail("");
       onClose();
     } catch (err) {
-      const msg = err instanceof Error ? err.message : "Có lỗi xảy ra khi ủy quyền";
+      const msg = err instanceof Error ? err.message : "Không thể bàn giao quyền lúc này.";
       setErrorMessage(msg);
     } finally {
       setIsSubmitting(false);
@@ -66,18 +68,24 @@ export function DelegationModal({
     <Modal visible={visible} transparent animationType="slide" onRequestClose={handleClose}>
       <View style={styles.overlay}>
         <View style={styles.sheet}>
-          <Text style={styles.title}>Ủy quyền Phiên điểm danh</Text>
-          <Text style={styles.subtitle}>
-            {targetTitle
-              ? `Bàn giao quyền chủ trì "${targetTitle}" cho giảng viên dạy thay`
-              : "Bàn giao quyền chủ trì ca học cho giảng viên dạy thay"}
-          </Text>
+          <View style={styles.notch} />
 
-          <Text style={styles.inputLabel}>Email giảng viên được ủy quyền *</Text>
+          <View style={styles.headerRow}>
+            <Text style={styles.title}>Bàn giao quyền dạy thay</Text>
+            <TouchableOpacity onPress={handleClose} disabled={isSubmitting} hitSlop={10}>
+              <Ionicons name="close" size={22} color={COLORS.textMuted} />
+            </TouchableOpacity>
+          </View>
+
+          {targetTitle ? (
+            <Text style={styles.subtitle}>{targetTitle}</Text>
+          ) : null}
+
+          <Text style={styles.inputLabel}>Email giảng viên nhận</Text>
           <TextInput
             style={[styles.input, errorMessage ? styles.inputError : null]}
-            placeholder="VD: lecturer@hcmut.edu.vn"
-            placeholderTextColor="#94a3b8"
+            placeholder="giangvien@hcmut.edu.vn"
+            placeholderTextColor={COLORS.textSubtle}
             value={email}
             onChangeText={(text) => {
               setEmail(text);
@@ -94,7 +102,7 @@ export function DelegationModal({
           ) : null}
 
           <View style={styles.durationRow}>
-            <Text style={styles.durationLabel}>Thời hạn ủy quyền: {hours} giờ</Text>
+            <Text style={styles.durationLabel}>Thời hạn</Text>
             <View style={styles.chipRow}>
               {[2, 4, 8, 24].map((h) => (
                 <TouchableOpacity
@@ -104,7 +112,7 @@ export function DelegationModal({
                   onPress={() => setHours(h)}
                 >
                   <Text style={[styles.chipText, hours === h && styles.chipTextActive]}>
-                    {h}h
+                    {h} giờ
                   </Text>
                 </TouchableOpacity>
               ))}
@@ -116,6 +124,7 @@ export function DelegationModal({
               style={styles.cancelBtn}
               onPress={handleClose}
               disabled={isSubmitting}
+              activeOpacity={0.85}
             >
               <Text style={styles.cancelText}>Hủy</Text>
             </TouchableOpacity>
@@ -124,11 +133,12 @@ export function DelegationModal({
               style={[styles.submitBtn, isSubmitting && styles.submitBtnDisabled]}
               onPress={handleSubmit}
               disabled={isSubmitting}
+              activeOpacity={0.88}
             >
               {isSubmitting ? (
                 <ActivityIndicator color="#ffffff" size="small" />
               ) : (
-                <Text style={styles.submitText}>Xác nhận ủy quyền</Text>
+                <Text style={styles.submitText}>Xác nhận</Text>
               )}
             </TouchableOpacity>
           </View>
@@ -141,118 +151,131 @@ export function DelegationModal({
 const styles = StyleSheet.create({
   overlay: {
     flex: 1,
-    backgroundColor: "rgba(0, 0, 0, 0.45)",
+    backgroundColor: "rgba(15, 23, 42, 0.52)",
     justifyContent: "flex-end",
   },
   sheet: {
-    backgroundColor: "#ffffff",
-    borderTopLeftRadius: 24,
-    borderTopRightRadius: 24,
-    padding: 24,
+    backgroundColor: "#FFFFFF",
+    borderTopLeftRadius: RADIUS.xxl,
+    borderTopRightRadius: RADIUS.xxl,
+    paddingHorizontal: 22,
+    paddingTop: 12,
+    paddingBottom: 28,
   },
-  title: {
-    fontSize: 20,
-    fontWeight: "bold",
-    color: "#0f172a",
+  notch: {
+    width: 40,
+    height: 4,
+    borderRadius: 2,
+    backgroundColor: "#CBD5E1",
+    alignSelf: "center",
+    marginBottom: 14,
+  },
+  headerRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
     marginBottom: 4,
   },
+  title: {
+    fontFamily: FONTS.bold,
+    fontSize: 18,
+    color: COLORS.textDark,
+  },
   subtitle: {
-    fontSize: 14,
-    color: "#64748b",
-    marginBottom: 18,
-    lineHeight: 20,
+    fontFamily: FONTS.regular,
+    fontSize: 13,
+    color: COLORS.textMuted,
+    marginBottom: 16,
+    lineHeight: 19,
   },
   inputLabel: {
-    fontSize: 13,
-    fontWeight: "600",
-    color: "#334155",
+    fontFamily: FONTS.semiBold,
+    fontSize: 12,
+    color: COLORS.textMuted,
     marginBottom: 6,
   },
   input: {
     height: 48,
     borderWidth: 1,
-    borderColor: "#cbd5e1",
-    borderRadius: 10,
-    paddingHorizontal: 16,
+    borderColor: COLORS.borderLight,
+    borderRadius: RADIUS.md,
+    paddingHorizontal: 14,
+    fontFamily: FONTS.medium,
     fontSize: 15,
-    color: "#0f172a",
-    backgroundColor: "#f8fafc",
+    color: COLORS.textDark,
+    backgroundColor: COLORS.background,
   },
   inputError: {
-    borderColor: "#ef4444",
-    backgroundColor: "#fff5f5",
+    borderColor: COLORS.dangerRed,
+    backgroundColor: "#FFF5F5",
   },
   errorText: {
-    color: "#ef4444",
-    fontSize: 13,
+    fontFamily: FONTS.medium,
+    color: COLORS.dangerRed,
+    fontSize: 12,
     marginTop: 6,
-    marginBottom: 6,
   },
   durationRow: {
     marginTop: 16,
-    marginBottom: 24,
+    marginBottom: 22,
   },
   durationLabel: {
-    fontSize: 14,
-    fontWeight: "500",
-    color: "#334155",
+    fontFamily: FONTS.semiBold,
+    fontSize: 12,
+    color: COLORS.textMuted,
     marginBottom: 8,
   },
   chipRow: {
     flexDirection: "row",
-    gap: 10,
+    gap: 8,
   },
   chip: {
     flex: 1,
     paddingVertical: 10,
     alignItems: "center",
-    borderRadius: 8,
-    borderWidth: 1,
-    borderColor: "#cbd5e1",
-    backgroundColor: "#ffffff",
+    borderRadius: RADIUS.full,
+    backgroundColor: COLORS.pillInactiveBg,
   },
   chipActive: {
-    backgroundColor: "#0284c7",
-    borderColor: "#0284c7",
+    backgroundColor: COLORS.cardDark,
   },
   chipText: {
-    fontSize: 14,
-    color: "#475569",
-    fontWeight: "500",
+    fontFamily: FONTS.semiBold,
+    fontSize: 13,
+    color: COLORS.pillInactiveText,
   },
   chipTextActive: {
-    color: "#ffffff",
-    fontWeight: "700",
+    color: "#FFFFFF",
   },
   actionRow: {
     flexDirection: "row",
-    gap: 12,
+    gap: 10,
   },
   cancelBtn: {
     flex: 1,
     paddingVertical: 14,
     alignItems: "center",
-    borderRadius: 10,
-    backgroundColor: "#f1f5f9",
+    borderRadius: RADIUS.full,
+    backgroundColor: COLORS.pillInactiveBg,
   },
   cancelText: {
-    color: "#475569",
-    fontWeight: "600",
-    fontSize: 15,
+    fontFamily: FONTS.semiBold,
+    color: COLORS.pillInactiveText,
+    fontSize: 14,
   },
   submitBtn: {
-    flex: 2,
+    flex: 1.5,
     paddingVertical: 14,
     alignItems: "center",
-    borderRadius: 10,
-    backgroundColor: "#0284c7",
+    borderRadius: RADIUS.full,
+    backgroundColor: COLORS.cardDark,
   },
   submitBtnDisabled: {
     opacity: 0.7,
   },
   submitText: {
-    color: "#ffffff",
-    fontWeight: "600",
-    fontSize: 15,
+    fontFamily: FONTS.bold,
+    color: "#FFFFFF",
+    fontSize: 14,
   },
 });

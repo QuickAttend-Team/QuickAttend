@@ -17,6 +17,9 @@ vi.mock("react-native", () => ({
 vi.mock("@expo/vector-icons", () => ({
   Ionicons: "Ionicons", MaterialCommunityIcons: "MaterialCommunityIcons",
 }));
+vi.mock("react-native-safe-area-context", () => ({
+  SafeAreaView: "SafeAreaView",
+}));
 vi.mock("expo-secure-store", () => ({
   getItemAsync: async (key: string) => secure.get(key) ?? null,
   setItemAsync: async (key: string, value: string) => secure.set(key, value),

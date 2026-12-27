@@ -40,13 +40,13 @@ export function useLocation() {
       let mockWarning: string | undefined;
 
       if (isMocked) {
-        mockWarning = "Phát hiện thiết bị đang bật chế độ Giả lập vị trí (Mock Location / Fake GPS).";
+        mockWarning = "Phát hiện thiết bị đang bật chế độ giả lập vị trí.";
       }
 
       // 2. Suspicious zero-accuracy or impossible altitude / speed anomalies
       if (!isMocked && loc.coords.accuracy === 0) {
         isMocked = true;
-        mockWarning = "Độ chính xác GPS bất thường (0m), nghi vấn sử dụng công cụ Fake GPS.";
+        mockWarning = "Tín hiệu vị trí bất thường, vui lòng tắt công cụ giả lập vị trí.";
       }
 
       const result: LocationCoordinates = {
@@ -62,13 +62,13 @@ export function useLocation() {
       setLoading(false);
 
       if (isMocked) {
-        setError(mockWarning || "Phát hiện phần mềm can thiệp tọa độ GPS.");
+        setError(mockWarning || "Phát hiện phần mềm can thiệp vị trí.");
       }
 
       return result;
     } catch (err) {
       track("gps_result", { result: "gps_error" });
-      const msg = err instanceof Error ? err.message : "Không lấy được vị trí GPS";
+      const msg = err instanceof Error ? err.message : "Không thể lấy vị trí hiện tại.";
       setCoords(null);
       setError(msg);
       setLoading(false);

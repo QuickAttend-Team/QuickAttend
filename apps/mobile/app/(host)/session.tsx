@@ -12,8 +12,9 @@ import {
   AppState,
   type AppStateStatus,
 } from "react-native";
+import { SafeAreaView } from "react-native-safe-area-context";
 import { useRouter, useLocalSearchParams } from "expo-router";
-import { Ionicons, MaterialCommunityIcons, MaterialIcons } from "@expo/vector-icons";
+import { Ionicons, MaterialCommunityIcons } from "@expo/vector-icons";
 import { useRealtimeCountdown } from "../../src/hooks/useRealtimeCountdown";
 import { useRealtimeNetworkSync } from "../../src/hooks/useRealtimeNetworkSync";
 import { DelegationModal } from "../../src/components/DelegationModal";
@@ -361,7 +362,7 @@ export default function ActiveSessionScreen() {
           visible: true,
           title: "Đã lưu yêu cầu đóng phiên",
           message:
-            "Mất kết nối mạng lúc đóng phiên. Ứng dụng đã lưu trạng thái vào AsyncStorage và sẽ tự động đóng phiên trên máy chủ khi có mạng trở lại.",
+            "Mất kết nối mạng. Phiên sẽ tự động đóng trên máy chủ khi có mạng trở lại.",
           type: "warning",
         });
         setTimeout(() => {
@@ -400,15 +401,15 @@ export default function ActiveSessionScreen() {
       track("delegation_created", { mode: "live" });
       setAlertModal({
         visible: true,
-        title: "Ủy quyền thành công",
-        message: `Đã bàn giao quyền quản lý phiên điểm danh này cho giảng viên ${response.receiverEmail} trong ${hours} giờ.`,
+        title: "Bàn giao thành công",
+        message: `Đã bàn giao phiên cho ${response.receiverEmail} trong ${hours} giờ.`,
         type: "success",
       });
     } catch (err) {
       setAlertModal({
         visible: true,
-        title: "Ủy quyền thất bại",
-        message: err instanceof Error ? err.message : "Có lỗi khi kết nối ủy quyền",
+        title: "Bàn giao thất bại",
+        message: err instanceof Error ? err.message : "Không thể bàn giao phiên lúc này.",
         type: "danger",
       });
     }
@@ -425,11 +426,11 @@ export default function ActiveSessionScreen() {
       : 0;
 
   const displayTitle = session?.title || params.title || "Phiên điểm danh";
-  const displayRoom = session?.roomName || params.roomName || "Đang tải phòng học";
+  const displayRoom = (session?.roomName || params.roomName || "Phòng học").replace(/^Phòng\s+/i, "");
   const formattedCode = formatSessionCode(session?.sessionCode);
 
   return (
-    <View style={styles.hostSession__container_01} data-component="ActiveSessionScreen">
+    <SafeAreaView style={styles.hostSession__container_01} edges={["top"]} data-component="ActiveSessionScreen">
       {/* Header */}
       <View style={styles.hostSession__header_01}>
         <TouchableOpacity
@@ -437,17 +438,17 @@ export default function ActiveSessionScreen() {
           onPress={() => router.replace("/(host)")}
           accessibilityLabel="Quay lại"
         >
-          <Ionicons name="arrow-back" size={22} color={COLORS.textDark} />
+          <Ionicons name="arrow-back" size={20} color={COLORS.textDark} />
         </TouchableOpacity>
 
         <Text style={styles.hostSession__headerTitle_01} numberOfLines={1}>
-          {isSessionActive ? "Phiên điểm danh đang mở" : "Phiên điểm danh đã đóng"}
+          {isSessionActive ? "Phiên điểm danh" : "Phiên đã đóng"}
         </Text>
 
         <TouchableOpacity
           style={styles.hostSession__refreshBtn}
           onPress={() => void fetchSessionSnapshot({ refreshing: true })}
-          accessibilityLabel="Làm mới dữ liệu"
+          accessibilityLabel="Làm mới"
         >
           <Ionicons name="refresh-outline" size={20} color={COLORS.textDark} />
         </TouchableOpacity>
@@ -515,28 +516,8 @@ export default function ActiveSessionScreen() {
                     color={COLORS.primaryGreenDark}
                     style={{ marginRight: 6 }}
                   />
-                  <Text style={styles.hostSession__roomText_01}>{displayRoom}</Text>
-                </View>
-
-                <View
-                  style={[
-                    styles.hostSession__statusBadge_01,
-                    !isSessionActive && styles.statusBadgeClosed,
-                  ]}
-                >
-                  <View
-                    style={[
-                      styles.hostSession__greenDotSmall_01,
-                      !isSessionActive && { backgroundColor: "#64748B" },
-                    ]}
-                  />
-                  <Text
-                    style={[
-                      styles.hostSession__statusBadgeText_01,
-                      !isSessionActive && { color: "#475569" },
-                    ]}
-                  >
-                    {isSessionActive ? "Đang nhận diện" : "Đã kết thúc"}
+                  <Text style={styles.hostSession__roomText_01}>
+                    Phòng {displayRoom} • Bán kính {session.radiusMeters}m
                   </Text>
                 </View>
               </View>
@@ -558,7 +539,7 @@ export default function ActiveSessionScreen() {
             <View style={styles.hostSession__cardDark_01}>
               <View style={styles.hostSession__darkTopRow_01}>
                 <View style={styles.hostSession__codeColumn_01}>
-                  <Text style={styles.hostSession__codeLabel_01}>MÃ PHIÊN THỰC</Text>
+                  <Text style={styles.hostSession__codeLabel_01}>MÃ PHIÊN</Text>
                   <View style={styles.hostSession__codeDisplayRow_01}>
                     <Text style={styles.hostSession__codeText_01}>{formattedCode}</Text>
                     <TouchableOpacity
@@ -573,7 +554,7 @@ export default function ActiveSessionScreen() {
                         style={{ marginRight: 4 }}
                       />
                       <Text style={styles.hostSession__copyButtonText_01}>
-                        {copiedCode ? "Đã chép" : "Chép"}
+                        {copiedCode ? "Đã chép" : "Sao chép"}
                       </Text>
                     </TouchableOpacity>
                   </View>
@@ -597,7 +578,7 @@ export default function ActiveSessionScreen() {
                     <Ionicons name="hourglass-outline" size={16} color={COLORS.primaryGreen} />
                   </View>
                   <View style={styles.hostSession__timerTextGroup_01}>
-                    <Text style={styles.hostSession__timerLabel_01}>Thời gian còn lại</Text>
+                    <Text style={styles.hostSession__timerLabel_01}>Còn lại</Text>
                     <Text style={styles.hostSession__timerDigits_01}>
                       {isSessionActive ? timerFormatted : "00:00"}
                     </Text>
@@ -621,7 +602,7 @@ export default function ActiveSessionScreen() {
                           color={COLORS.primaryGreen}
                           style={{ marginRight: 4 }}
                         />
-                        <Text style={styles.hostSession__addTimeButtonText_01}>+ 5 phút</Text>
+                        <Text style={styles.hostSession__addTimeButtonText_01}>+5 phút</Text>
                       </>
                     )}
                   </TouchableOpacity>
@@ -629,46 +610,16 @@ export default function ActiveSessionScreen() {
               </View>
             </View>
 
-            {/* Feature Cards Row */}
-            <View style={styles.hostSession__shieldsRow_01}>
-              <View style={styles.hostSession__shieldCard_01}>
-                <View style={styles.hostSession__shieldBadgeGreen_01}>
-                  <Ionicons name="navigate-outline" size={16} color={COLORS.primaryGreenDark} />
-                </View>
-                <View style={styles.hostSession__shieldTextGroup_01}>
-                  <Text style={styles.hostSession__shieldLabel_01}>GPS Geofence</Text>
-                  <View style={styles.hostSession__shieldValueRow_01}>
-                    <View style={styles.hostSession__greenDotSmall_01} />
-                    <Text style={styles.hostSession__shieldValue_01}>{session.radiusMeters}m</Text>
-                  </View>
-                </View>
-              </View>
-
-              <View style={styles.hostSession__shieldCard_02}>
-                <View style={styles.hostSession__shieldBadgeGray_01}>
-                  <MaterialIcons name="fingerprint" size={18} color={COLORS.textMuted} />
-                </View>
-                <View style={styles.hostSession__shieldTextGroup_02}>
-                  <Text style={styles.hostSession__shieldLabel_02}>Khóa thiết bị</Text>
-                  <View style={styles.hostSession__shieldValueRow_02}>
-                    <View style={styles.hostSession__greenDotSmall_01} />
-                    <Text style={styles.hostSession__shieldValue_02}>1 máy / 1 SV</Text>
-                  </View>
-                </View>
-              </View>
-            </View>
-
-            {/* Heartbeat Alerts Card (Low Battery / Poor Network from Student Devices) */}
+            {/* Device Alerts Card */}
             {heartbeats.length > 0 ? (
               <View style={styles.heartbeatCard}>
                 <View style={styles.heartbeatHeader}>
                   <View style={styles.heartbeatTitleRow}>
                     <Ionicons name="pulse-outline" size={18} color="#C2410C" style={{ marginRight: 6 }} />
                     <Text style={styles.heartbeatTitle}>
-                      Cảnh báo Heartbeat ({heartbeats.length})
+                      Cảnh báo thiết bị • {heartbeats.length}
                     </Text>
                   </View>
-                  <Text style={styles.heartbeatSubtitle}>Pin yếu / Mạng yếu</Text>
                 </View>
 
                 <View style={styles.heartbeatList}>
@@ -696,17 +647,16 @@ export default function ActiveSessionScreen() {
                           </Text>
                         </View>
                       </View>
-                      {hb.note ? <Text style={styles.heartbeatNote}>{hb.note}</Text> : null}
                     </View>
                   ))}
                 </View>
               </View>
             ) : null}
 
-            {/* Card 3: Live Attendance Feed (Real DB Data) */}
+            {/* Card 3: Live Attendance Feed */}
             <View style={styles.hostSession__cardAttendance_01}>
               <View style={styles.attTopRow}>
-                <Text style={styles.hostSession__attLabel_01}>TIẾN ĐỘ ĐIỂM DANH THỜI GIAN THỰC</Text>
+                <Text style={styles.hostSession__attLabel_01}>TIẾN ĐỘ ĐIỂM DANH</Text>
                 {lastSyncedAt ? (
                   <Text style={styles.syncTimeLabel}>Cập nhật {lastSyncedAt}</Text>
                 ) : null}
@@ -717,7 +667,7 @@ export default function ActiveSessionScreen() {
                 <View style={styles.hostSession__statsCountGroup_01}>
                   <Text style={styles.hostSession__statsNumber_01}>{summary.validCount}</Text>
                   <Text style={styles.hostSession__statsTotal_01}>
-                    hợp lệ / {summary.totalRecords} lượt ghi nhận
+                    hợp lệ / {summary.totalRecords} lượt
                   </Text>
                 </View>
                 <Text style={styles.hostSession__percentageText_01}>{validPercentage}%</Text>
@@ -733,42 +683,14 @@ export default function ActiveSessionScreen() {
                 />
               </View>
 
-              {/* 3-Status Breakdown Pills */}
-              <View style={styles.statusSummaryRow}>
-                <View style={[styles.statusSummaryChip, { backgroundColor: "#ECFDF5" }]}>
-                  <View style={[styles.statusDot, { backgroundColor: "#10B981" }]} />
-                  <Text style={[styles.statusSummaryText, { color: "#15803D" }]}>
-                    Hợp lệ: {summary.validCount}
-                  </Text>
-                </View>
-
-                <View style={[styles.statusSummaryChip, { backgroundColor: "#FFF7ED" }]}>
-                  <View style={[styles.statusDot, { backgroundColor: "#F97316" }]} />
-                  <Text style={[styles.statusSummaryText, { color: "#C2410C" }]}>
-                    Cảnh báo: {summary.flaggedCount}
-                  </Text>
-                </View>
-
-                <View style={[styles.statusSummaryChip, { backgroundColor: "#FEF2F2" }]}>
-                  <View style={[styles.statusDot, { backgroundColor: "#EF4444" }]} />
-                  <Text style={[styles.statusSummaryText, { color: "#DC2626" }]}>
-                    Từ chối: {summary.rejectedCount}
-                  </Text>
-                </View>
-              </View>
-
-              {/* Filter Tabs */}
-              <ScrollView
-                horizontal
-                showsHorizontalScrollIndicator={false}
-                contentContainerStyle={styles.filterTabsRow}
-              >
+              {/* Single Unified Filter Row */}
+              <View style={styles.filterTabsGrid}>
                 {(
                   [
-                    { key: "ALL", label: `Tất cả (${summary.totalRecords})` },
-                    { key: "VALID", label: `Hợp lệ (${summary.validCount})` },
-                    { key: "FLAGGED", label: `Cảnh báo (${summary.flaggedCount})` },
-                    { key: "REJECTED", label: `Từ chối (${summary.rejectedCount})` },
+                    { key: "ALL", label: "Tất cả", count: summary.totalRecords },
+                    { key: "VALID", label: "Hợp lệ", count: summary.validCount },
+                    { key: "FLAGGED", label: "Cảnh báo", count: summary.flaggedCount },
+                    { key: "REJECTED", label: "Từ chối", count: summary.rejectedCount },
                   ] as const
                 ).map((tab) => {
                   const active = statusFilter === tab.key;
@@ -778,19 +700,22 @@ export default function ActiveSessionScreen() {
                       style={[styles.filterPill, active && styles.filterPillActive]}
                       onPress={() => setStatusFilter(tab.key)}
                     >
-                      <Text style={[styles.filterPillText, active && styles.filterPillTextActive]}>
-                        {tab.label}
+                      <Text
+                        style={[styles.filterPillText, active && styles.filterPillTextActive]}
+                        numberOfLines={1}
+                      >
+                        {tab.label} {tab.count}
                       </Text>
                     </TouchableOpacity>
                   );
                 })}
-              </ScrollView>
+              </View>
 
               {/* Live Subheader */}
               <View style={styles.hostSession__feedHeader_01}>
-                <Text style={styles.hostSession__feedTitle_01}>Danh sách ghi nhận</Text>
+                <Text style={styles.hostSession__feedTitle_01}>Danh sách điểm danh</Text>
                 <Text style={styles.hostSession__feedSubtitle_01}>
-                  {isSessionActive ? "Tự làm mới mỗi 4 giây" : "Phiên đã chốt"}
+                  {isSessionActive ? "Tự làm mới" : "Đã chốt"}
                 </Text>
               </View>
 
@@ -835,11 +760,11 @@ export default function ActiveSessionScreen() {
                           </Text>
                           <View style={styles.studentDetailTags}>
                             <Text style={styles.studentDistanceText}>
-                              GPS ~{Math.round(record.distanceMeters)}m
+                              ~{Math.round(record.distanceMeters)} m
                             </Text>
                             {record.isOfflineSync ? (
                               <View style={styles.offlineTagPill}>
-                                <Text style={styles.offlineTagText}>Offline Sync</Text>
+                                <Text style={styles.offlineTagText}>Ngoại tuyến</Text>
                               </View>
                             ) : null}
                           </View>
@@ -862,8 +787,8 @@ export default function ActiveSessionScreen() {
                 </View>
               )}
 
-              {/* Full Attendance List CTA */}
-              {attendances.length > 0 ? (
+              {/* Full Attendance List CTA (only when more than 8 items) */}
+              {filteredAttendances.length > 8 ? (
                 <TouchableOpacity
                   style={styles.hostSession__absentButton_01}
                   onPress={() => setIsFullListModalOpen(true)}
@@ -876,7 +801,7 @@ export default function ActiveSessionScreen() {
                     style={{ marginRight: 8 }}
                   />
                   <Text style={styles.hostSession__absentButtonText_01}>
-                    Xem toàn bộ {attendances.length} lượt ghi nhận
+                    Xem tất cả {filteredAttendances.length} lượt
                   </Text>
                 </TouchableOpacity>
               ) : null}
@@ -901,7 +826,7 @@ export default function ActiveSessionScreen() {
                       style={{ marginRight: 8 }}
                     />
                     <Text style={styles.hostSession__endButtonText_01}>
-                      KẾT THÚC PHIÊN ĐIỂM DANH
+                      Kết thúc phiên
                     </Text>
                   </>
                 )}
@@ -912,7 +837,7 @@ export default function ActiveSessionScreen() {
                 onPress={() => router.replace("/(host)")}
                 activeOpacity={0.88}
               >
-                <Text style={styles.hostSession__endButtonText_01}>QUAY LẠI TRANG QUẢN LÝ</Text>
+                <Text style={styles.hostSession__endButtonText_01}>Về trang chủ</Text>
               </TouchableOpacity>
             )}
 
@@ -930,7 +855,7 @@ export default function ActiveSessionScreen() {
                   style={{ marginRight: 6 }}
                 />
                 <Text style={styles.hostSession__delegateLinkText_01}>
-                  Bàn giao quyền phiên cho trợ giảng / GV dạy thay
+                  Bàn giao phiên
                 </Text>
               </TouchableOpacity>
             ) : null}
@@ -939,13 +864,13 @@ export default function ActiveSessionScreen() {
       </ScrollView>
 
       {/* QR Code Fullscreen Modal */}
-      <Modal visible={isQrModalOpen} transparent animationType="fade">
+      <Modal visible={isQrModalOpen} transparent animationType="fade" onRequestClose={() => setIsQrModalOpen(false)}>
         <View style={styles.hostSession__modalOverlay_01}>
           <View style={styles.hostSession__qrModalCard_01}>
             <View style={styles.hostSession__modalHeader_01}>
-              <Text style={styles.hostSession__qrModalTitle_01}>Mã Phiên Điểm Danh</Text>
-              <TouchableOpacity onPress={() => setIsQrModalOpen(false)}>
-                <Ionicons name="close-circle-outline" size={26} color={COLORS.textMuted} />
+              <Text style={styles.hostSession__qrModalTitle_01}>Mã phiên điểm danh</Text>
+              <TouchableOpacity onPress={() => setIsQrModalOpen(false)} hitSlop={10}>
+                <Ionicons name="close" size={22} color={COLORS.textMuted} />
               </TouchableOpacity>
             </View>
 
@@ -955,27 +880,28 @@ export default function ActiveSessionScreen() {
 
             <Text style={styles.hostSession__qrModalCode_01}>{formattedCode}</Text>
             <Text style={styles.hostSession__qrModalSub_01}>
-              Sinh viên mở QuickAttend, chọn ca &quot;{displayTitle}&quot; hoặc nhập mã phiên {session?.sessionCode || ""} để điểm danh tức thì.
+              Quét mã hoặc nhập mã phiên trên ứng dụng để điểm danh.
             </Text>
           </View>
         </View>
       </Modal>
 
-      {/* Full Attendance List Modal (Real Data) */}
-      <Modal visible={isFullListModalOpen} transparent animationType="slide">
+      {/* Full Attendance List Modal */}
+      <Modal visible={isFullListModalOpen} transparent animationType="slide" onRequestClose={() => setIsFullListModalOpen(false)}>
         <View style={styles.hostSession__modalOverlay_02}>
           <View style={styles.hostSession__absentModalCard_01}>
+            <View style={styles.sheetNotch} />
             <View style={styles.hostSession__modalHeader_02}>
               <Text style={styles.hostSession__absentModalTitle_01}>
-                Danh sách điểm danh ({attendances.length})
+                Danh sách điểm danh • {filteredAttendances.length}
               </Text>
-              <TouchableOpacity onPress={() => setIsFullListModalOpen(false)}>
-                <Ionicons name="close-circle-outline" size={26} color={COLORS.textMuted} />
+              <TouchableOpacity onPress={() => setIsFullListModalOpen(false)} hitSlop={10}>
+                <Ionicons name="close" size={22} color={COLORS.textMuted} />
               </TouchableOpacity>
             </View>
 
             <FlatList
-              data={attendances}
+              data={filteredAttendances}
               keyExtractor={(item) => String(item.id)}
               showsVerticalScrollIndicator={false}
               renderItem={({ item, index }) => {
@@ -988,7 +914,7 @@ export default function ActiveSessionScreen() {
                     <View style={styles.hostSession__absentInfo_01}>
                       <Text style={styles.hostSession__absentName_01}>{item.guest.fullName}</Text>
                       <Text style={styles.hostSession__absentId_01}>
-                        {item.guest.email} • ~{Math.round(item.distanceMeters)}m • {formatTimeShort(item.checkedInAt)}
+                        {item.guest.email} • ~{Math.round(item.distanceMeters)} m • {formatTimeShort(item.checkedInAt)}
                       </Text>
                     </View>
                     <View style={[styles.statusTagPill, { backgroundColor: badge.bg }]}>
@@ -1015,10 +941,10 @@ export default function ActiveSessionScreen() {
         visible={isEndConfirmOpen}
         onClose={() => setIsEndConfirmOpen(false)}
         onConfirm={() => void handleConfirmEndSession()}
-        title="Xác nhận kết thúc"
+        title="Kết thúc phiên"
         message="Bạn có chắc chắn muốn chốt danh sách và đóng phiên điểm danh này?"
         type="danger"
-        confirmText="Kết thúc ngay"
+        confirmText="Kết thúc"
         cancelText="Hủy"
       />
 
@@ -1031,7 +957,7 @@ export default function ActiveSessionScreen() {
           router.replace("/(host)");
         }}
         title="Hết giờ điểm danh"
-        message="Phiên điểm danh đã tự động đóng khi hết thời lượng quy định."
+        message="Phiên điểm danh đã tự động đóng."
         type="warning"
         confirmText="Về trang chủ"
       />
@@ -1045,7 +971,7 @@ export default function ActiveSessionScreen() {
         type={alertModal.type}
         confirmText="Đóng"
       />
-    </View>
+    </SafeAreaView>
   );
 }
 
@@ -1059,13 +985,20 @@ const styles = StyleSheet.create({
     alignItems: "center",
     justifyContent: "space-between",
     paddingHorizontal: 18,
-    paddingTop: 52,
+    paddingTop: 14,
     paddingBottom: 14,
     backgroundColor: "#F8FAFC",
     gap: 8,
   },
   hostSession__backButton_01: {
-    padding: 6,
+    width: 40,
+    height: 40,
+    borderRadius: RADIUS.full,
+    backgroundColor: "#FFFFFF",
+    borderWidth: 1,
+    borderColor: "#E2E8F0",
+    alignItems: "center",
+    justifyContent: "center",
   },
   hostSession__headerTitle_01: {
     flex: 1,
@@ -1075,8 +1008,8 @@ const styles = StyleSheet.create({
     color: COLORS.textDark,
   },
   hostSession__refreshBtn: {
-    width: 36,
-    height: 36,
+    width: 40,
+    height: 40,
     borderRadius: RADIUS.full,
     backgroundColor: "#FFFFFF",
     borderWidth: 1,
@@ -1485,8 +1418,7 @@ const styles = StyleSheet.create({
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "space-between",
-    flexWrap: "wrap",
-    gap: 6,
+    gap: 8,
   },
   hostSession__attLabel_01: {
     fontFamily: FONTS.semiBold,
@@ -1563,12 +1495,22 @@ const styles = StyleSheet.create({
     fontFamily: FONTS.bold,
     fontSize: 11,
   },
-  filterTabsRow: {
+  filterTabsGrid: {
+    flexDirection: "row",
+    flexWrap: "wrap",
     gap: 8,
-    paddingBottom: 14,
+    marginBottom: 14,
+  },
+  sheetNotch: {
+    width: 40,
+    height: 4,
+    borderRadius: 2,
+    backgroundColor: "#CBD5E1",
+    alignSelf: "center",
+    marginBottom: 14,
   },
   filterPill: {
-    paddingHorizontal: 12,
+    paddingHorizontal: 11,
     paddingVertical: 7,
     borderRadius: RADIUS.full,
     backgroundColor: "#F1F5F9",

@@ -1,6 +1,7 @@
 import "../src/services/monitoring";
 import React, { useEffect, useState } from "react";
 import { ActivityIndicator, View } from "react-native";
+import { SafeAreaProvider } from "react-native-safe-area-context";
 import { Stack } from "expo-router";
 import * as SplashScreen from "expo-splash-screen";
 import { StatusBar } from "expo-status-bar";
@@ -52,7 +53,7 @@ export default function RootLayout() {
   }
 
   return (
-    <>
+    <SafeAreaProvider>
       <StatusBar style="dark" />
       <Stack
         screenOptions={{
@@ -69,6 +70,6 @@ export default function RootLayout() {
         <Stack.Screen name="(guest)/index" options={{ headerShown: false }} />
         <Stack.Screen name="(guest)/scan" options={{ headerShown: false }} />
       </Stack>
-    </>
+    </SafeAreaProvider>
   );
 }
