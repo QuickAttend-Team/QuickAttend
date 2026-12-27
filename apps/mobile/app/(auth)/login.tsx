@@ -9,7 +9,9 @@ import {
   Platform,
   ScrollView,
   ActivityIndicator,
+  type TextStyle,
 } from "react-native";
+import { SafeAreaView } from "react-native-safe-area-context";
 import { useRouter, useLocalSearchParams } from "expo-router";
 import { Ionicons } from "@expo/vector-icons";
 import { loginSchema } from "@quickattend/contracts";
@@ -140,193 +142,208 @@ export default function LoginScreen() {
     }
   };
 
+  const handleBack = () => {
+    if (router.canGoBack()) {
+      router.back();
+    } else {
+      router.replace("/");
+    }
+  };
+
   return (
-    <KeyboardAvoidingView
-      style={styles.screen}
-      behavior={Platform.OS === "ios" ? "padding" : undefined}
-    >
-      <ScrollView
-        contentContainerStyle={styles.scrollContent}
-        keyboardShouldPersistTaps="handled"
-        showsVerticalScrollIndicator={false}
-      >
-        {/* Top Bar */}
-        <View style={styles.topBar}>
-          <TouchableOpacity
-            style={styles.backButton}
-            onPress={() => router.back()}
-            accessibilityRole="button"
-            accessibilityLabel="Quay lại"
-          >
-            <Ionicons name="arrow-back" size={20} color={COLORS.textDark} />
-          </TouchableOpacity>
+    <SafeAreaView style={styles.screen} edges={["top"]}>
+      {/* Fixed Top Bar */}
+      <View style={styles.topBar}>
+        <TouchableOpacity
+          style={styles.backButton}
+          onPress={handleBack}
+          accessibilityRole="button"
+          accessibilityLabel="Quay lại"
+        >
+          <Ionicons name="arrow-back" size={20} color={COLORS.textDark} />
+        </TouchableOpacity>
 
-          <View style={styles.logoRow}>
-            <View style={styles.logoIconCircle}>
-              <Ionicons name="stopwatch-outline" size={16} color="#FFFFFF" />
-              <View style={styles.logoAccentDot} />
-            </View>
-            <Text style={styles.logoText}>
-              quickattend<Text style={styles.logoDot}>.</Text>
-            </Text>
+        <View style={styles.logoRow}>
+          <View style={styles.logoIconCircle}>
+            <Ionicons name="stopwatch-outline" size={16} color="#FFFFFF" />
+            <View style={styles.logoAccentDot} />
           </View>
-
-          <View style={{ width: 40 }} />
-        </View>
-
-        <OfflineBanner isOnline={isOnline} />
-
-        {/* Heading */}
-        <View style={styles.headerSection}>
-          <Text style={styles.title}>Chào mừng trở lại</Text>
-          <Text style={styles.subtitle}>
-            Đăng nhập tài khoản Giảng viên hoặc Sinh viên. Hệ thống tự động nhận diện vai trò và kiểm tra định danh thiết bị.
+          <Text style={styles.logoText}>
+            quickattend<Text style={styles.logoDot}>.</Text>
           </Text>
         </View>
 
-        {/* Form Card */}
-        <View style={styles.card}>
-          {formError ? (
-            <View style={styles.errorAlertBox} accessibilityRole="alert">
-              <Ionicons name="alert-circle" size={18} color={COLORS.dangerRed} style={{ marginRight: 8, marginTop: 1 }} />
-              <Text style={styles.errorAlertText}>{formError}</Text>
-            </View>
-          ) : null}
+        <View style={{ width: 40 }} />
+      </View>
 
-          {/* Email Field */}
-          <View style={styles.fieldGroup}>
-            <Text style={styles.label}>EMAIL TÀI KHOẢN</Text>
-            <View style={[styles.inputWrapper, fieldErrors.email ? styles.inputWrapperError : null]}>
-              <Ionicons
-                name="mail-outline"
-                size={18}
-                color={fieldErrors.email ? COLORS.dangerRed : COLORS.textMuted}
-                style={styles.inputIcon}
-              />
-              <TextInput
-                style={styles.input}
-                placeholder="VD: giangvien@hcmut.edu.vn"
-                placeholderTextColor={COLORS.textSubtle}
-                value={email}
-                onChangeText={(text) => {
-                  setEmail(text);
-                  if (fieldErrors.email) setFieldErrors((prev) => ({ ...prev, email: undefined }));
-                  if (formError) setFormError(null);
-                }}
-                autoCapitalize="none"
-                autoCorrect={false}
-                keyboardType="email-address"
-                textContentType="emailAddress"
-                editable={!isSubmitting}
-                returnKeyType="next"
-              />
-            </View>
-            {fieldErrors.email ? (
-              <Text style={styles.inlineError}>{fieldErrors.email}</Text>
-            ) : null}
-          </View>
+      <KeyboardAvoidingView
+        style={styles.screen}
+        behavior={Platform.OS === "ios" ? "padding" : undefined}
+      >
+        <ScrollView
+          contentContainerStyle={styles.scrollContent}
+          keyboardShouldPersistTaps="handled"
+          showsVerticalScrollIndicator={false}
+        >
+          <View style={styles.centerBlock}>
+            <OfflineBanner isOnline={isOnline} />
 
-          {/* Password Field with Eye Toggle */}
-          <View style={styles.fieldGroup}>
-            <Text style={styles.label}>MẬT KHẨU</Text>
-            <View style={[styles.inputWrapper, fieldErrors.password ? styles.inputWrapperError : null]}>
-              <Ionicons
-                name="lock-closed-outline"
-                size={18}
-                color={fieldErrors.password ? COLORS.dangerRed : COLORS.textMuted}
-                style={styles.inputIcon}
-              />
-              <TextInput
-                style={styles.input}
-                placeholder="Nhập mật khẩu của bạn"
-                placeholderTextColor={COLORS.textSubtle}
-                value={password}
-                onChangeText={(text) => {
-                  setPassword(text);
-                  if (fieldErrors.password) setFieldErrors((prev) => ({ ...prev, password: undefined }));
-                  if (formError) setFormError(null);
-                }}
-                secureTextEntry={!showPassword}
-                autoCapitalize="none"
-                autoCorrect={false}
-                textContentType="password"
-                editable={!isSubmitting}
-                returnKeyType="done"
-                onSubmitEditing={() => void handleLogin()}
-              />
+            {/* Heading */}
+            <View style={styles.headerSection}>
+              <Text style={styles.title}>Đăng nhập</Text>
+              <Text style={styles.subtitle}>
+                Dùng tài khoản giảng viên hoặc sinh viên để tiếp tục.
+              </Text>
+            </View>
+
+            {/* Form Card */}
+            <View style={styles.card}>
+              {formError ? (
+                <View style={styles.errorAlertBox} accessibilityRole="alert">
+                  <Ionicons name="alert-circle" size={18} color={COLORS.dangerRed} style={{ marginRight: 8, marginTop: 1 }} />
+                  <Text style={styles.errorAlertText}>{formError}</Text>
+                </View>
+              ) : null}
+
+              {/* Email Field */}
+              <View style={styles.fieldGroup}>
+                <Text style={styles.label}>EMAIL</Text>
+                <View style={[styles.inputWrapper, fieldErrors.email ? styles.inputWrapperError : null]}>
+                  <Ionicons
+                    name="mail-outline"
+                    size={18}
+                    color={fieldErrors.email ? COLORS.dangerRed : COLORS.textMuted}
+                    style={styles.inputIcon}
+                  />
+                  <TextInput
+                    style={[styles.input, webInputReset]}
+                    placeholder="giangvien@hcmut.edu.vn"
+                    placeholderTextColor={COLORS.textSubtle}
+                    value={email}
+                    onChangeText={(text) => {
+                      setEmail(text);
+                      if (fieldErrors.email) setFieldErrors((prev) => ({ ...prev, email: undefined }));
+                      if (formError) setFormError(null);
+                    }}
+                    autoCapitalize="none"
+                    autoCorrect={false}
+                    keyboardType="email-address"
+                    textContentType="emailAddress"
+                    editable={!isSubmitting}
+                    returnKeyType="next"
+                  />
+                </View>
+                {fieldErrors.email ? (
+                  <Text style={styles.inlineError}>{fieldErrors.email}</Text>
+                ) : null}
+              </View>
+
+              {/* Password Field with Eye Toggle */}
+              <View style={styles.fieldGroup}>
+                <Text style={styles.label}>MẬT KHẨU</Text>
+                <View style={[styles.inputWrapper, fieldErrors.password ? styles.inputWrapperError : null]}>
+                  <Ionicons
+                    name="lock-closed-outline"
+                    size={18}
+                    color={fieldErrors.password ? COLORS.dangerRed : COLORS.textMuted}
+                    style={styles.inputIcon}
+                  />
+                  <TextInput
+                    style={[styles.input, webInputReset]}
+                    placeholder="Nhập mật khẩu của bạn"
+                    placeholderTextColor={COLORS.textSubtle}
+                    value={password}
+                    onChangeText={(text) => {
+                      setPassword(text);
+                      if (fieldErrors.password) setFieldErrors((prev) => ({ ...prev, password: undefined }));
+                      if (formError) setFormError(null);
+                    }}
+                    secureTextEntry={!showPassword}
+                    autoCapitalize="none"
+                    autoCorrect={false}
+                    textContentType="password"
+                    editable={!isSubmitting}
+                    returnKeyType="done"
+                    onSubmitEditing={() => void handleLogin()}
+                  />
+                  <TouchableOpacity
+                    onPress={() => setShowPassword((prev) => !prev)}
+                    style={styles.eyeButton}
+                    hitSlop={10}
+                    accessibilityRole="button"
+                    accessibilityLabel={showPassword ? "Ẩn mật khẩu" : "Hiện mật khẩu"}
+                  >
+                    <Ionicons
+                      name={showPassword ? "eye-off-outline" : "eye-outline"}
+                      size={20}
+                      color={COLORS.textMuted}
+                    />
+                  </TouchableOpacity>
+                </View>
+                {fieldErrors.password ? (
+                  <Text style={styles.inlineError}>{fieldErrors.password}</Text>
+                ) : null}
+              </View>
+
+              {/* Submit CTA */}
               <TouchableOpacity
-                onPress={() => setShowPassword((prev) => !prev)}
-                style={styles.eyeButton}
-                hitSlop={10}
-                accessibilityRole="button"
-                accessibilityLabel={showPassword ? "Ẩn mật khẩu" : "Hiện mật khẩu"}
+                style={[styles.submitButton, isSubmitting && styles.submitButtonDisabled]}
+                onPress={() => void handleLogin()}
+                disabled={isSubmitting}
+                activeOpacity={0.88}
               >
-                <Ionicons
-                  name={showPassword ? "eye-off-outline" : "eye-outline"}
-                  size={20}
-                  color={COLORS.textMuted}
-                />
+                {isSubmitting ? (
+                  <ActivityIndicator color="#FFFFFF" size="small" />
+                ) : (
+                  <>
+                    <Text style={styles.submitButtonText}>Đăng nhập</Text>
+                    <Ionicons name="arrow-forward" size={16} color={COLORS.primaryGreen} style={{ marginLeft: 8 }} />
+                  </>
+                )}
               </TouchableOpacity>
             </View>
-            {fieldErrors.password ? (
-              <Text style={styles.inlineError}>{fieldErrors.password}</Text>
-            ) : null}
+
+            {/* Switch to Register */}
+            <View style={styles.footerRow}>
+              <Text style={styles.footerText}>Chưa có tài khoản?</Text>
+              <TouchableOpacity onPress={() => router.replace("/(auth)/register")} disabled={isSubmitting}>
+                <Text style={styles.footerLink}>Đăng ký</Text>
+              </TouchableOpacity>
+            </View>
           </View>
-
-          {/* Submit CTA */}
-          <TouchableOpacity
-            style={[styles.submitButton, isSubmitting && styles.submitButtonDisabled]}
-            onPress={() => void handleLogin()}
-            disabled={isSubmitting}
-            activeOpacity={0.88}
-          >
-            {isSubmitting ? (
-              <ActivityIndicator color="#FFFFFF" size="small" />
-            ) : (
-              <>
-                <Text style={styles.submitButtonText}>ĐĂNG NHẬP</Text>
-                <Ionicons name="arrow-forward" size={16} color={COLORS.primaryGreen} style={{ marginLeft: 8 }} />
-              </>
-            )}
-          </TouchableOpacity>
-        </View>
-
-        {/* Security Notice */}
-        <View style={styles.securityNote}>
-          <Ionicons name="hardware-chip-outline" size={15} color={COLORS.primaryGreenDark} style={{ marginRight: 6 }} />
-          <Text style={styles.securityNoteText}>
-            Sinh viên tự động đối chiếu Hardware UUID của thiết bị khi đăng nhập.
-          </Text>
-        </View>
-
-        {/* Switch to Register */}
-        <View style={styles.footerRow}>
-          <Text style={styles.footerText}>Chưa có tài khoản QuickAttend?</Text>
-          <TouchableOpacity onPress={() => router.replace("/(auth)/register")} disabled={isSubmitting}>
-            <Text style={styles.footerLink}>Đăng ký ngay</Text>
-          </TouchableOpacity>
-        </View>
-      </ScrollView>
-    </KeyboardAvoidingView>
+        </ScrollView>
+      </KeyboardAvoidingView>
+    </SafeAreaView>
   );
 }
+
+const webInputReset: TextStyle | undefined =
+  Platform.OS === "web" ? ({ outlineStyle: "none" } as unknown as TextStyle) : undefined;
 
 const styles = StyleSheet.create({
   screen: {
     flex: 1,
     backgroundColor: COLORS.background,
   },
-  scrollContent: {
-    flexGrow: 1,
-    paddingHorizontal: 22,
-    paddingTop: 54,
-    paddingBottom: 36,
-  },
   topBar: {
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "space-between",
-    marginBottom: 24,
+    paddingHorizontal: 22,
+    paddingTop: 14,
+    paddingBottom: 10,
+  },
+  scrollContent: {
+    flexGrow: 1,
+    justifyContent: "center",
+    paddingHorizontal: 22,
+    paddingTop: 12,
+    paddingBottom: 56,
+  },
+  centerBlock: {
+    width: "100%",
+    maxWidth: 420,
+    alignSelf: "center",
   },
   backButton: {
     width: 40,

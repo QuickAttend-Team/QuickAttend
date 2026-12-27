@@ -10,7 +10,10 @@ import {
   ScrollView,
   RefreshControl,
   Linking,
+  Platform,
+  type TextStyle,
 } from "react-native";
+import { SafeAreaView } from "react-native-safe-area-context";
 import { useRouter, useFocusEffect } from "expo-router";
 import { Ionicons, MaterialCommunityIcons } from "@expo/vector-icons";
 import { useLocation, type LocationCoordinates } from "../../src/hooks/useLocation";
@@ -41,9 +44,23 @@ import {
 import { FONTS, COLORS, RADIUS } from "../../src/theme/typography";
 
 function formatVietnameseDateUpper(): string {
-  const days = ["CHỦ NHẬT", "THỨ HAI", "THỨ BA", "THỨ TƯ", "THỨ NĂM", "THỨ SÁU", "THỨ BẢY"];
+  const days = ["Chủ Nhật", "Thứ Hai", "Thứ Ba", "Thứ Tư", "Thứ Năm", "Thứ Sáu", "Thứ Bảy"];
   const now = new Date();
-  return `${days[now.getDay()]}, ${now.getDate()} THÁNG ${now.getMonth() + 1}`;
+  const dd = String(now.getDate()).padStart(2, "0");
+  const mm = String(now.getMonth() + 1).padStart(2, "0");
+  return `${days[now.getDay()]}, ${dd}/${mm}`;
+}
+
+function formatRoomLabel(roomName: string): string {
+  return roomName.replace(/^Phòng\s+/i, "").trim();
+}
+
+function formatSessionCode(code: string): string {
+  const clean = code.replace(/\s+/g, "");
+  if (clean.length === 6) {
+    return `${clean.slice(0, 3)} ${clean.slice(3)}`;
+  }
+  return clean;
 }
 
 function formatSessionWindow(startedAt: string, endsAt: string): string {
@@ -172,8 +189,8 @@ export default function GuestAttendanceScreen() {
       if (summary.syncedCount > 0) {
         setAlertConfig({
           visible: true,
-          title: "Đồng bộ ngoại tuyến thành công!",
-          message: `Đã tự động gửi ${summary.syncedCount} bản ghi điểm danh lên máy chủ.`,
+          title: "Đồng bộ thành công",
+          message: `Đã gửi ${summary.syncedCount} bản ghi điểm danh lên máy chủ.`,
           type: "success",
           confirmText: "Đóng",
         });
@@ -240,12 +257,13 @@ export default function GuestAttendanceScreen() {
       if (!loc) {
         setLiveCoords(null);
         setIsVerifying(false);
+        setIsSheetOpen(false);
         setAlertConfig({
           visible: true,
-          title: "Thiếu quyền định vị GPS",
+          title: "Thiếu quyền định vị",
           message:
             gpsError ||
-            "QuickAttend cần tọa độ GPS thật để xác thực bạn đang ngồi trong lớp. Vui lòng bật vị trí và cấp quyền trong Cài đặt.",
+            "Ứng dụng cần quyền vị trí để xác thực phạm vi phòng học.",
           type: "warning",
           confirmText: "Mở Cài đặt",
           cancelText: "Đóng",
@@ -465,8 +483,8 @@ export default function GuestAttendanceScreen() {
       });
       setAlertConfig({
         visible: true,
-        title: "Đã gửi tín hiệu Heartbeat",
-        message: `Giảng viên phụ trách ca "${activeSession.title}" đã nhận được cảnh báo thiết bị của bạn.`,
+        title: "Đã gửi cảnh báo",
+        message: `Đã thông báo tình trạng thiết bị tới giảng viên ca "${activeSession.title}".`,
         type: "info",
         confirmText: "Đóng",
       });
@@ -495,7 +513,39 @@ export default function GuestAttendanceScreen() {
   };
 
   return (
-    <View style={styles.guestHome__container_01} data-component="GuestAttendanceScreen">
+    <SafeAreaView style={styles.guestHome__container_01} edges={["top"]} data-component="GuestAttendanceScreen">
+      {/* Fixed Top Bar */}
+      <View style={styles.topHeaderBar}>
+        <View style={styles.guestHome__logoRow_01}>
+          <View style={styles.guestHome__logoIconCircle_01}>
+            <Ionicons name="stopwatch-outline" size={18} color="#FFFFFF" />
+            <View style={styles.guestHome__logoAccentDot_01} />
+          </View>
+          <Text style={styles.guestHome__logoText_01}>
+            quickattend<Text style={styles.guestHome__logoDot_01}>.</Text>
+          </Text>
+        </View>
+
+        <TouchableOpacity
+          style={styles.logoutChip}
+          onPress={() => {
+            if (token) {
+              setIsLogoutConfirmOpen(true);
+            } else {
+              router.push("/(auth)/login");
+            }
+          }}
+        >
+          <Ionicons
+            name={token ? "log-out-outline" : "log-in-outline"}
+            size={15}
+            color={COLORS.textDark}
+            style={{ marginRight: 5 }}
+          />
+          <Text style={styles.logoutChipText}>{token ? "Đăng xuất" : "Đăng nhập"}</Text>
+        </TouchableOpacity>
+      </View>
+
       <ScrollView
         contentContainerStyle={styles.scrollContent}
         showsVerticalScrollIndicator={false}
@@ -507,81 +557,35 @@ export default function GuestAttendanceScreen() {
           />
         }
       >
-        {/* Top Header: Logo, Date, Greeting, Profile/Logout */}
-        <View style={styles.guestHome__topSection_01}>
-          <View style={styles.topHeaderBar}>
-            <View style={styles.guestHome__logoRow_01}>
-              <View style={styles.guestHome__logoIconCircle_01}>
-                <Ionicons name="stopwatch-outline" size={18} color="#FFFFFF" />
-                <View style={styles.guestHome__logoAccentDot_01} />
-              </View>
-              <Text style={styles.guestHome__logoText_01}>
-                quickattend<Text style={styles.guestHome__logoDot_01}>.</Text>
-              </Text>
-            </View>
-
-            <TouchableOpacity
-              style={styles.logoutChip}
-              onPress={() => {
-                if (token) {
-                  setIsLogoutConfirmOpen(true);
-                } else {
-                  router.push("/(auth)/login");
-                }
-              }}
-            >
-              <Ionicons
-                name={token ? "log-out-outline" : "log-in-outline"}
-                size={15}
-                color={COLORS.textDark}
-                style={{ marginRight: 5 }}
-              />
-              <Text style={styles.logoutChipText}>{token ? "Đăng xuất" : "Đăng nhập"}</Text>
-            </TouchableOpacity>
-          </View>
-
+        <View style={styles.centerBlock}>
+          {/* Greeting */}
           <View style={styles.guestHome__greetingGroup_01}>
             <Text style={styles.guestHome__dateText_01}>{formatVietnameseDateUpper()}</Text>
             <Text style={styles.guestHome__greetingName_01}>
               Xin chào, {user?.fullName || "Sinh viên"}
             </Text>
-          </View>
-
-          <View style={styles.studentChipsRow}>
-            <View style={styles.guestHome__studentIdChip_01}>
-              <MaterialCommunityIcons
-                name="card-account-details-outline"
-                size={15}
-                color={COLORS.textMuted}
-                style={{ marginRight: 6 }}
-              />
-              <Text style={styles.guestHome__studentIdText_01} numberOfLines={1}>
-                {user?.email || "Chưa đăng nhập"}
+            {user?.email ? (
+              <Text style={styles.guestEmailSubtext} numberOfLines={1}>
+                {user.email}
               </Text>
-            </View>
-
-            <View style={styles.deviceChip}>
-              <Ionicons name="hardware-chip-outline" size={14} color={COLORS.primaryGreenDark} style={{ marginRight: 4 }} />
-              <Text style={styles.deviceChipText}>{maskUuid(deviceInfo?.deviceUuid)}</Text>
-            </View>
+            ) : null}
           </View>
-        </View>
 
-        <OfflineBanner
-          isOnline={isOnline}
-          pendingCount={pendingCount}
-          isSyncing={isSyncing}
-          onSyncPress={() => void syncNow()}
-        />
+          <OfflineBanner
+            isOnline={isOnline}
+            pendingCount={pendingCount}
+            isSyncing={isSyncing}
+            onSyncPress={() => void syncNow()}
+          />
 
-        {/* Session Code Filter Search Bar */}
-        {token ? (
-          <View style={styles.codeSearchRow}>
-            <View style={styles.codeSearchInputWrap}>
-              <Ionicons name="key-outline" size={16} color={COLORS.textMuted} style={{ marginRight: 8 }} />
-              <TextInput
-                style={styles.codeSearchInput}
-                placeholder="Lọc theo mã phiên 6 số (tùy chọn)"
+          {/* Session Code Filter Search Bar */}
+          {token ? (
+            <View style={styles.codeSearchRow}>
+              <View style={styles.codeSearchInputWrap}>
+                <Ionicons name="key-outline" size={16} color={COLORS.textMuted} style={{ marginRight: 8 }} />
+                <TextInput
+                  style={[styles.codeSearchInput, webInputReset]}
+                  placeholder="Nhập mã phiên 6 số"
                 placeholderTextColor={COLORS.textSubtle}
                 value={sessionCodeFilter}
                 onChangeText={setSessionCodeFilter}
@@ -611,7 +615,7 @@ export default function GuestAttendanceScreen() {
             <TouchableOpacity
               style={styles.qrScanBtn}
               onPress={() => router.push("/(guest)/scan")}
-              accessibilityLabel="Quét mã QR hoặc nhập mã phiên"
+              accessibilityLabel="Quét mã QR"
             >
               <MaterialCommunityIcons name="qrcode-scan" size={18} color={COLORS.cardDark} />
             </TouchableOpacity>
@@ -621,13 +625,13 @@ export default function GuestAttendanceScreen() {
         {/* Main Content States */}
         {!token ? (
           <ErrorStateView
-            title="Đăng nhập để điểm danh 1 chạm"
-            message="Vui lòng đăng nhập hoặc đăng ký tài khoản Sinh viên để kết nối phiên học thật và tự động liên kết Hardware UUID."
-            retryLabel="Đăng nhập / Đăng ký"
+            title="Đăng nhập để điểm danh"
+            message="Vui lòng đăng nhập tài khoản sinh viên để tham gia phiên điểm danh."
+            retryLabel="Đăng nhập"
             onRetry={() => router.replace("/(auth)/login")}
           />
         ) : isLoadingSessions ? (
-          <LoadingStateView message="Đang tìm phiên điểm danh đang mở..." skeletonCount={1} />
+          <LoadingStateView message="Đang tìm phiên điểm danh..." skeletonCount={1} />
         ) : loadError && sessions.length === 0 ? (
           <ErrorStateView
             title="Không tải được phiên học"
@@ -637,9 +641,9 @@ export default function GuestAttendanceScreen() {
         ) : !activeSession ? (
           <EmptyStateView
             icon="radio-outline"
-            title="Chưa có phiên điểm danh nào đang mở"
-            description="Khi Giảng viên bấm mở phiên, ca học sẽ tự động xuất hiện tại đây. Bạn có thể kéo xuống để làm mới hoặc nhập mã phiên 6 số."
-            actionLabel="Kiểm tra lại ngay"
+            title="Chưa có phiên điểm danh"
+            description="Khi giảng viên mở phiên, ca học sẽ tự động xuất hiện tại đây."
+            actionLabel="Tải lại"
             onAction={() => void loadActiveSessions({ refreshing: true })}
           />
         ) : (
@@ -666,7 +670,7 @@ export default function GuestAttendanceScreen() {
                         ]}
                         numberOfLines={1}
                       >
-                        {item.roomName} • #{item.sessionCode}
+                        {formatRoomLabel(item.roomName)} • {formatSessionCode(item.sessionCode)}
                       </Text>
                     </TouchableOpacity>
                   );
@@ -678,27 +682,23 @@ export default function GuestAttendanceScreen() {
             <View style={styles.guestHome__darkCard_01}>
               <View style={styles.darkCardHeaderRow}>
                 <Text style={styles.guestHome__darkCardTag_01}>
-                  CA HỌC ĐANG MỞ • MÃ {activeSession.sessionCode}
+                  MÃ {formatSessionCode(activeSession.sessionCode)}
                 </Text>
                 <View style={styles.radiusBadgeDark}>
-                  <Text style={styles.radiusBadgeDarkText}>GPS {activeSession.radiusMeters}m</Text>
+                  <Text style={styles.radiusBadgeDarkText}>Bán kính {activeSession.radiusMeters}m</Text>
                 </View>
               </View>
 
               <Text style={styles.guestHome__darkCardHeading_01}>
-                {hasAttended
-                  ? "Đã điểm danh thành công"
-                  : pendingCount > 0 && !isOnline
-                  ? "Đã lưu tạm (Chờ mạng)"
-                  : activeSession.title}
+                {activeSession.title}
               </Text>
 
               <View style={styles.guestHome__courseDetailsGroup_01}>
                 <Text style={styles.guestHome__courseDetailsText_01}>
-                  {activeSession.roomName} • GV: {activeSession.hostName}
+                  Phòng {formatRoomLabel(activeSession.roomName)} • {activeSession.hostName}
                 </Text>
                 <Text style={styles.guestHome__courseTimeText_01}>
-                  Thời gian phiên: {formatSessionWindow(activeSession.startedAt, activeSession.endsAt)}
+                  {formatSessionWindow(activeSession.startedAt, activeSession.endsAt)}
                 </Text>
               </View>
 
@@ -713,7 +713,7 @@ export default function GuestAttendanceScreen() {
                 activeOpacity={0.88}
               >
                 <Text style={styles.guestHome__ctaButtonText_01}>
-                  {hasAttended ? "ĐÃ GHI NHẬN CÓ MẶT" : "ĐIỂM DANH NGAY"}
+                  {hasAttended ? "Đã điểm danh" : "Điểm danh"}
                 </Text>
                 {!hasAttended ? (
                   <Ionicons
@@ -733,44 +733,7 @@ export default function GuestAttendanceScreen() {
               </TouchableOpacity>
             </View>
 
-            {/* Dynamic Status Chip */}
-            <TouchableOpacity
-              style={[
-                styles.guestHome__gpsStatusChip_01,
-                hasAttended
-                  ? styles.guestHome__statusChipSuccess_01
-                  : !isOnline || pendingCount > 0
-                  ? styles.guestHome__statusChipOffline_01
-                  : styles.guestHome__statusChipNormal_01,
-              ]}
-              onPress={pendingCount > 0 && isOnline ? () => void syncNow() : undefined}
-              activeOpacity={pendingCount > 0 && isOnline ? 0.8 : 1}
-            >
-              <Text
-                style={[
-                  styles.guestHome__gpsStatusText_01,
-                  hasAttended
-                    ? styles.guestHome__statusTextSuccess_01
-                    : !isOnline || pendingCount > 0
-                    ? styles.guestHome__statusTextOffline_01
-                    : styles.guestHome__statusTextNormal_01,
-                ]}
-              >
-                {hasAttended
-                  ? "Đã xác nhận có mặt trên máy chủ"
-                  : !isOnline
-                  ? "Chế độ ngoại tuyến — hỗ trợ lưu vào hàng đợi"
-                  : pendingCount > 0
-                  ? isSyncing
-                    ? "Đang tự động đồng bộ lên máy chủ..."
-                    : `Có ${pendingCount} bản ghi chờ • Chạm để đồng bộ ngay`
-                  : currentGps
-                  ? `GPS sẵn sàng (sai số ±${Math.round(currentGps.accuracy ?? 0)}m)`
-                  : "Vị trí GPS sẽ tự động đo khi bấm Điểm danh"}
-              </Text>
-            </TouchableOpacity>
-
-            {/* Emergency Low Battery / Poor Network Heartbeat Button */}
+            {/* Emergency Low Battery / Poor Network Button */}
             {!hasAttended ? (
               <TouchableOpacity
                 style={styles.heartbeatButton}
@@ -784,7 +747,7 @@ export default function GuestAttendanceScreen() {
                   <>
                     <Ionicons name="pulse-outline" size={16} color="#C2410C" style={{ marginRight: 6 }} />
                     <Text style={styles.heartbeatButtonText}>
-                      Báo tín hiệu pin yếu / mạng yếu tới Giảng viên
+                      Báo pin yếu / mạng yếu
                     </Text>
                   </>
                 )}
@@ -792,31 +755,19 @@ export default function GuestAttendanceScreen() {
             ) : null}
           </View>
         )}
-
-        {/* Security Footer Notice */}
-        <View style={styles.guestHome__securityFooter_01}>
-          <Ionicons
-            name="lock-closed-outline"
-            size={14}
-            color={COLORS.textMuted}
-            style={{ marginRight: 6 }}
-          />
-          <Text style={styles.guestHome__securityFooterText_01}>
-            Privacy-First: Chỉ xác thực bán kính GPS, không lưu tọa độ thô
-          </Text>
         </View>
       </ScrollView>
 
-      {/* Verification Bottom Sheet (Unified Single Source of Truth with Active Session) */}
+      {/* Verification Bottom Sheet */}
       <Modal visible={isSheetOpen} transparent animationType="slide" onRequestClose={cancelCheckin}>
         <View style={styles.guestHome__modalOverlay_01}>
           <View style={styles.guestHome__sheetCard_01}>
             <View style={styles.guestHome__sheetNotch_01} />
             <View style={styles.sheetHeader}>
-              <Text style={styles.guestHome__sheetTitle_01}>Xác thực lớp học</Text>
+              <Text style={styles.guestHome__sheetTitle_01}>Xác thực điểm danh</Text>
               <TouchableOpacity
                 accessibilityRole="button"
-                accessibilityLabel="Hủy điểm danh"
+                accessibilityLabel="Đóng"
                 hitSlop={12}
                 onPress={cancelCheckin}
                 disabled={isVerifying}
@@ -833,7 +784,7 @@ export default function GuestAttendanceScreen() {
                       {activeSession.title}
                     </Text>
                     <Text style={styles.guestHome__sheetShiftTag_01}>
-                      #{activeSession.sessionCode}
+                      {formatSessionCode(activeSession.sessionCode)}
                     </Text>
                   </View>
 
@@ -845,7 +796,7 @@ export default function GuestAttendanceScreen() {
                       style={{ marginRight: 4 }}
                     />
                     <Text style={styles.guestHome__sheetLecturerText_01}>
-                      GV. {activeSession.hostName}
+                      {activeSession.hostName}
                     </Text>
                   </View>
 
@@ -872,18 +823,14 @@ export default function GuestAttendanceScreen() {
                         style={{ marginRight: 4 }}
                       />
                       <Text style={styles.guestHome__sheetMetaText_01}>
-                        {activeSession.roomName}
+                        Phòng {formatRoomLabel(activeSession.roomName)}
                       </Text>
                     </View>
                   </View>
                 </View>
 
-                <Text style={styles.guestHome__sheetCriteriaHeading_01}>
-                  TIÊU CHUẨN XÁC THỰC THỰC TẾ
-                </Text>
-
                 <View style={styles.guestHome__sheetCriteriaList_01}>
-                  {/* Item 1: Real GPS */}
+                  {/* Item 1: Location */}
                   <View style={styles.guestHome__sheetCriteriaItem_01}>
                     <View style={styles.guestHome__sheetCriteriaIconCircle_01}>
                       <MaterialCommunityIcons
@@ -894,34 +841,19 @@ export default function GuestAttendanceScreen() {
                     </View>
                     <View style={styles.guestHome__sheetCriteriaTextGroup_01}>
                       <Text style={styles.guestHome__sheetCriteriaTitle_01}>
-                        Định vị GPS Geofencing
+                        Vị trí lớp học
                       </Text>
                       <Text style={styles.guestHome__sheetCriteriaSubtitle_01}>
                         {gpsLoading
-                          ? "Đang lấy tọa độ GPS chính xác cao..."
+                          ? "Đang xác định vị trí..."
                           : currentGps
-                          ? `Bán kính phòng ${activeSession.radiusMeters}m • Độ chính xác ±${Math.round(currentGps.accuracy ?? 0)}m`
-                          : gpsError || "Chưa lấy được tín hiệu GPS"}
-                      </Text>
-                    </View>
-                    <View
-                      style={[
-                        styles.guestHome__sheetCriteriaBadge_01,
-                        !currentGps && { backgroundColor: "#FEF3C7" },
-                      ]}
-                    >
-                      <Text
-                        style={[
-                          styles.guestHome__sheetCriteriaBadgeText_01,
-                          !currentGps && { color: "#B45309" },
-                        ]}
-                      >
-                        {gpsLoading ? "Đang đo" : currentGps ? "✓ Sẵn sàng" : "Cần GPS"}
+                          ? `Bán kính ${activeSession.radiusMeters}m • Đã sẵn sàng`
+                          : gpsError || "Chưa có tín hiệu định vị"}
                       </Text>
                     </View>
                   </View>
 
-                  {/* Item 2: Real Hardware UUID */}
+                  {/* Item 2: Device */}
                   <View style={styles.guestHome__sheetCriteriaItem_01}>
                     <View style={styles.guestHome__sheetCriteriaIconCircle_01}>
                       <MaterialCommunityIcons
@@ -932,14 +864,11 @@ export default function GuestAttendanceScreen() {
                     </View>
                     <View style={styles.guestHome__sheetCriteriaTextGroup_01}>
                       <Text style={styles.guestHome__sheetCriteriaTitle_01}>
-                        Khóa thiết bị (Hardware UUID)
+                        Thiết bị đăng ký
                       </Text>
                       <Text style={styles.guestHome__sheetCriteriaSubtitle_01}>
-                        {deviceInfo?.deviceName || "Thiết bị di động"} • {maskUuid(deviceInfo?.deviceUuid)}
+                        {deviceInfo?.deviceName || "Thiết bị di động"}
                       </Text>
-                    </View>
-                    <View style={styles.guestHome__sheetCriteriaBadge_01}>
-                      <Text style={styles.guestHome__sheetCriteriaBadgeText_01}>✓ Tự động</Text>
                     </View>
                   </View>
 
@@ -954,27 +883,12 @@ export default function GuestAttendanceScreen() {
                     </View>
                     <View style={styles.guestHome__sheetCriteriaTextGroup_01}>
                       <Text style={styles.guestHome__sheetCriteriaTitle_01}>
-                        Kết nối máy chủ
+                        Kết nối mạng
                       </Text>
                       <Text style={styles.guestHome__sheetCriteriaSubtitle_01}>
                         {isOnline
-                          ? "Trực tuyến — ghi nhận ngay vào cơ sở dữ liệu"
-                          : "Ngoại tuyến — lưu an toàn vào Offline Queue"}
-                      </Text>
-                    </View>
-                    <View
-                      style={[
-                        styles.guestHome__sheetCriteriaBadge_01,
-                        !isOnline && { backgroundColor: "#FEF3C7" },
-                      ]}
-                    >
-                      <Text
-                        style={[
-                          styles.guestHome__sheetCriteriaBadgeText_01,
-                          !isOnline && { color: "#B45309" },
-                        ]}
-                      >
-                        {isOnline ? "Online" : "Offline"}
+                          ? "Trực tuyến • Ghi nhận ngay"
+                          : "Ngoại tuyến • Lưu tạm chờ đồng bộ"}
                       </Text>
                     </View>
                   </View>
@@ -1000,7 +914,7 @@ export default function GuestAttendanceScreen() {
                         style={{ marginRight: 8 }}
                       />
                       <Text style={styles.guestHome__sheetConfirmButtonText_01}>
-                        XÁC NHẬN ĐIỂM DANH
+                        Xác nhận điểm danh
                       </Text>
                     </>
                   )}
@@ -1017,7 +931,7 @@ export default function GuestAttendanceScreen() {
         onClose={() => setFeedback((prev) => ({ ...prev, visible: false }))}
         status={feedback.status}
         title={feedback.title}
-        roomName={feedback.roomName}
+        roomName={formatRoomLabel(feedback.roomName)}
         distanceMeters={feedback.distanceMeters}
         radiusMeters={feedback.radiusMeters}
         timestamp={feedback.timestamp}
@@ -1045,15 +959,18 @@ export default function GuestAttendanceScreen() {
         visible={isLogoutConfirmOpen}
         onClose={() => setIsLogoutConfirmOpen(false)}
         onConfirm={() => void handleConfirmLogout()}
-        title="Đăng xuất tài khoản"
-        message="Bạn có muốn đăng xuất khỏi tài khoản Sinh viên hiện tại?"
+        title="Đăng xuất"
+        message="Bạn có muốn đăng xuất khỏi tài khoản hiện tại?"
         type="warning"
         confirmText="Đăng xuất"
         cancelText="Hủy"
       />
-    </View>
+    </SafeAreaView>
   );
 }
+
+const webInputReset: TextStyle | undefined =
+  Platform.OS === "web" ? ({ outlineStyle: "none" } as unknown as TextStyle) : undefined;
 
 const styles = StyleSheet.create({
   guestHome__container_01: {
@@ -1062,10 +979,15 @@ const styles = StyleSheet.create({
   },
   scrollContent: {
     flexGrow: 1,
+    justifyContent: "center",
     paddingHorizontal: 22,
-    paddingTop: 52,
-    paddingBottom: 32,
-    justifyContent: "space-between",
+    paddingTop: 12,
+    paddingBottom: 56,
+  },
+  centerBlock: {
+    width: "100%",
+    maxWidth: 420,
+    alignSelf: "center",
     gap: 16,
   },
   guestHome__topSection_01: {
@@ -1075,6 +997,9 @@ const styles = StyleSheet.create({
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "space-between",
+    paddingHorizontal: 22,
+    paddingTop: 14,
+    paddingBottom: 10,
   },
   guestHome__logoRow_01: {
     flexDirection: "row",
@@ -1131,12 +1056,17 @@ const styles = StyleSheet.create({
     fontFamily: FONTS.semiBold,
     fontSize: 12,
     color: COLORS.textMuted,
-    letterSpacing: 0.6,
   },
   guestHome__greetingName_01: {
     fontFamily: FONTS.bold,
     fontSize: 25,
     color: COLORS.textDark,
+  },
+  guestEmailSubtext: {
+    fontFamily: FONTS.medium,
+    fontSize: 12,
+    color: COLORS.textMuted,
+    marginTop: 2,
   },
   studentChipsRow: {
     flexDirection: "row",

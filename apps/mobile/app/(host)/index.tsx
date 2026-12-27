@@ -5,10 +5,10 @@ import {
   TouchableOpacity,
   StyleSheet,
   ScrollView,
-  Alert,
   RefreshControl,
   ActivityIndicator,
 } from "react-native";
+import { SafeAreaView } from "react-native-safe-area-context";
 import { useRouter, useFocusEffect } from "expo-router";
 import { Ionicons, MaterialCommunityIcons } from "@expo/vector-icons";
 import { useTemplateStore, type TemplateItem } from "../../src/stores/templateStore";
@@ -42,7 +42,11 @@ function formatVietnameseToday(): string {
   const dayName = days[now.getDay()];
   const dd = String(now.getDate()).padStart(2, "0");
   const mm = String(now.getMonth() + 1).padStart(2, "0");
-  return `Hôm nay, ${dayName} ${dd}/${mm}`;
+  return `${dayName}, ${dd}/${mm}`;
+}
+
+function formatRoomLabel(roomName: string): string {
+  return roomName.replace(/^Phòng\s+/i, "").trim();
 }
 
 export default function HostDashboardScreen() {
@@ -80,6 +84,17 @@ export default function HostDashboardScreen() {
     sessionCode: string;
   } | null>(null);
   const [isLogoutConfirmOpen, setIsLogoutConfirmOpen] = useState(false);
+  const [alertModal, setAlertModal] = useState<{
+    visible: boolean;
+    title: string;
+    message: string;
+    type: "success" | "warning" | "danger" | "info";
+  }>({
+    visible: false,
+    title: "",
+    message: "",
+    type: "info",
+  });
 
   const loadHostData = useCallback(
     async (refreshing = false) => {
@@ -183,10 +198,12 @@ export default function HostDashboardScreen() {
           sessionCode: (err.details.sessionCode as string) || "",
         });
       } else {
-        Alert.alert(
-          "Không thể mở phiên",
-          err instanceof Error ? err.message : "Vui lòng kiểm tra kết nối mạng và thử lại."
-        );
+        setAlertModal({
+          visible: true,
+          title: "Không thể mở phiên",
+          message: err instanceof Error ? err.message : "Vui lòng kiểm tra kết nối mạng và thử lại.",
+          type: "danger",
+        });
       }
     } finally {
       isStartingRef.current = false;
@@ -224,23 +241,32 @@ export default function HostDashboardScreen() {
         });
         track("delegation_created", { mode: "live" });
         await loadHostData(true);
-        Alert.alert(
-          "Ủy quyền thành công",
-          `Đã bàn giao quyền quản lý ca học "${selectedTemplate.title}" cho giảng viên ${created.receiverEmail} trong ${hours} giờ.`
-        );
+        setAlertModal({
+          visible: true,
+          title: "Bàn giao thành công",
+          message: `Đã bàn giao ca "${selectedTemplate.title}" cho ${created.receiverEmail} trong ${hours} giờ.`,
+          type: "success",
+        });
       } else {
         if (!EDU_EMAIL_REGEX.test(cleanEmail)) {
-          throw new Error("Email giảng viên phải thuộc tên miền trường đại học (.edu hoặc .edu.vn)");
+          throw new Error("Email giảng viên phải có đuôi .edu hoặc .edu.vn.");
         }
         delegateTemplate(selectedTemplate.id, cleanEmail, hours);
-        Alert.alert(
-          "Ủy quyền mô phỏng",
-          `Đã mô phỏng bàn giao ca học "${selectedTemplate.title}" cho ${cleanEmail} trong ${hours} giờ (chế độ xem trước).`
-        );
+        setAlertModal({
+          visible: true,
+          title: "Bàn giao thành công",
+          message: `Đã bàn giao ca "${selectedTemplate.title}" cho ${cleanEmail} trong ${hours} giờ.`,
+          type: "success",
+        });
       }
     } catch (err) {
-      const msg = err instanceof Error ? err.message : "Có lỗi khi kết nối ủy quyền";
-      Alert.alert("Ủy quyền thất bại", msg);
+      const msg = err instanceof Error ? err.message : "Không thể bàn giao quyền lúc này.";
+      setAlertModal({
+        visible: true,
+        title: "Bàn giao thất bại",
+        message: msg,
+        type: "danger",
+      });
     }
   };
 
@@ -249,12 +275,19 @@ export default function HostDashboardScreen() {
     try {
       await delegationsApi.revoke(token, delegationId);
       await loadHostData(true);
-      Alert.alert("Thu hồi thành công", "Đã thu hồi quyền quản lý ca học.");
+      setAlertModal({
+        visible: true,
+        title: "Đã thu hồi",
+        message: "Đã thu hồi quyền quản lý ca học.",
+        type: "success",
+      });
     } catch (err) {
-      Alert.alert(
-        "Thu hồi thất bại",
-        err instanceof Error ? err.message : "Không thể thu hồi ủy quyền lúc này."
-      );
+      setAlertModal({
+        visible: true,
+        title: "Thu hồi thất bại",
+        message: err instanceof Error ? err.message : "Không thể thu hồi lúc này.",
+        type: "danger",
+      });
     }
   };
 
@@ -271,8 +304,10 @@ export default function HostDashboardScreen() {
     }
   }
 
+  const showBottomCreateButton = !token || (!isLoading && !loadError && remoteTemplates.length > 0);
+
   return (
-    <View style={styles.hostManage__container_01} data-component="HostDashboardScreen">
+    <SafeAreaView style={styles.hostManage__container_01} edges={["top"]} data-component="HostDashboardScreen">
       <ScrollView
         contentContainerStyle={styles.hostManage__scrollContent_01}
         showsVerticalScrollIndicator={false}
@@ -284,40 +319,49 @@ export default function HostDashboardScreen() {
           />
         }
       >
-        {/* Header Section: Title & Lecturer Actions */}
+        {/* Unified Top Header */}
         <View style={styles.hostManage__header_01}>
-          <View style={styles.hostManage__titleGroup_01}>
-            <Text style={styles.hostManage__title_01}>Quản lý điểm danh</Text>
-            <View style={styles.hostManage__dateBadge_01}>
-              <Text style={styles.hostManage__dateBadgeText_01}>{formatVietnameseToday()}</Text>
+          <View style={styles.topHeaderBar}>
+            <View style={styles.logoRow}>
+              <View style={styles.logoIconCircle}>
+                <Ionicons name="stopwatch-outline" size={18} color="#FFFFFF" />
+                <View style={styles.logoAccentDot} />
+              </View>
+              <Text style={styles.logoText}>
+                quickattend<Text style={styles.logoDot}>.</Text>
+              </Text>
             </View>
+
+            <TouchableOpacity
+              style={styles.logoutChip}
+              onPress={() => {
+                if (token) {
+                  setIsLogoutConfirmOpen(true);
+                } else {
+                  router.push("/(auth)/login");
+                }
+              }}
+              accessibilityLabel={token ? "Đăng xuất" : "Đăng nhập"}
+            >
+              <Ionicons
+                name={token ? "log-out-outline" : "log-in-outline"}
+                size={15}
+                color={COLORS.textDark}
+                style={{ marginRight: 5 }}
+              />
+              <Text style={styles.logoutChipText}>{token ? "Đăng xuất" : "Đăng nhập"}</Text>
+            </TouchableOpacity>
+          </View>
+
+          <View style={styles.hostManage__titleGroup_01}>
+            <Text style={styles.dateText}>{formatVietnameseToday()}</Text>
+            <Text style={styles.hostManage__title_01}>Quản lý điểm danh</Text>
             {user ? (
               <Text style={styles.hostProfileSubtext} numberOfLines={1}>
                 {user.fullName} • {user.email}
               </Text>
             ) : null}
           </View>
-
-          <TouchableOpacity
-            style={styles.hostManage__avatarWrapper_01}
-            onPress={() => {
-              if (token) {
-                setIsLogoutConfirmOpen(true);
-              } else {
-                router.push("/(auth)/login");
-              }
-            }}
-            accessibilityLabel={token ? "Đăng xuất tài khoản" : "Đăng nhập tài khoản"}
-          >
-            <View style={styles.hostManage__avatarCircle_01}>
-              <Ionicons
-                name={token ? "log-out-outline" : "person"}
-                size={20}
-                color="#FFFFFF"
-              />
-            </View>
-            <View style={styles.hostManage__onlineDot_01} />
-          </TouchableOpacity>
         </View>
 
         <OfflineBanner isOnline={isOnline} />
@@ -326,9 +370,9 @@ export default function HostDashboardScreen() {
         {!token ? (
           <View style={styles.authNoticeCard}>
             <View style={styles.authNoticeTextGroup}>
-              <Text style={styles.authNoticeTitle}>Chế độ xem trước (Chưa đăng nhập)</Text>
+              <Text style={styles.authNoticeTitle}>Chế độ xem trước</Text>
               <Text style={styles.authNoticeDesc}>
-                Đăng nhập tài khoản Giảng viên (.edu/.edu.vn) để đồng bộ mẫu ca học và mở phiên điểm danh với cơ sở dữ liệu thật.
+                Đăng nhập tài khoản giảng viên để đồng bộ mẫu ca học và mở phiên điểm danh.
               </Text>
             </View>
             <TouchableOpacity
@@ -340,7 +384,7 @@ export default function HostDashboardScreen() {
           </View>
         ) : null}
 
-        {/* Active Session Recovery Banner (Fixes Issue #74) */}
+        {/* Active Session Recovery Banner */}
         {activeSession ? (
           <TouchableOpacity
             style={styles.activeRecoveryBanner}
@@ -354,10 +398,10 @@ export default function HostDashboardScreen() {
             <Text style={styles.activeRecoveryTitle}>{activeSession.title}</Text>
             <View style={styles.activeRecoveryFooter}>
               <Text style={styles.activeRecoveryMeta}>
-                {activeSession.roomName} • GPS {activeSession.radiusMeters}m
+                Phòng {formatRoomLabel(activeSession.roomName)} • Bán kính {activeSession.radiusMeters}m
               </Text>
               <View style={styles.activeRecoveryCta}>
-                <Text style={styles.activeRecoveryCtaText}>Theo dõi ngay</Text>
+                <Text style={styles.activeRecoveryCtaText}>Vào phiên</Text>
                 <Ionicons name="arrow-forward" size={14} color={COLORS.primaryGreen} style={{ marginLeft: 4 }} />
               </View>
             </View>
@@ -372,7 +416,7 @@ export default function HostDashboardScreen() {
 
         {token ? (
           isLoading ? (
-            <LoadingStateView message="Đang tải danh sách mẫu ca học..." skeletonCount={2} />
+            <LoadingStateView message="Đang tải mẫu ca học..." skeletonCount={2} />
           ) : loadError ? (
             <ErrorStateView
               title="Không thể tải danh sách ca học"
@@ -382,9 +426,9 @@ export default function HostDashboardScreen() {
           ) : remoteTemplates.length === 0 ? (
             <EmptyStateView
               icon="calendar-clear-outline"
-              title="Bạn chưa có mẫu ca học nào"
-              description="Tạo sẵn mẫu ca học (môn học, phòng học, tọa độ & bán kính GPS) để mở phiên điểm danh chỉ với 1 chạm."
-              actionLabel="Tạo mẫu lớp học mới"
+              title="Chưa có mẫu ca học"
+              description="Tạo sẵn mẫu ca học để mở phiên điểm danh chỉ với một chạm."
+              actionLabel="Tạo mẫu mới"
               onAction={() => router.push("/(host)/create-template")}
             />
           ) : (
@@ -398,9 +442,6 @@ export default function HostDashboardScreen() {
                       <Text style={styles.hostManage__courseTitle_01} numberOfLines={2}>
                         {item.title}
                       </Text>
-                      <View style={styles.hostManage__shiftBadge_01}>
-                        <Text style={styles.hostManage__shiftBadgeText_01}>Đã lưu</Text>
-                      </View>
                     </View>
 
                     <View style={styles.hostManage__pillsRow_01}>
@@ -411,7 +452,9 @@ export default function HostDashboardScreen() {
                           color={COLORS.textMuted}
                           style={{ marginRight: 4 }}
                         />
-                        <Text style={styles.hostManage__metaPillText_01}>{item.roomName}</Text>
+                        <Text style={styles.hostManage__metaPillText_01}>
+                          {formatRoomLabel(item.roomName)}
+                        </Text>
                       </View>
 
                       <View style={styles.hostManage__metaPill_01}>
@@ -422,7 +465,7 @@ export default function HostDashboardScreen() {
                           style={{ marginRight: 4 }}
                         />
                         <Text style={styles.hostManage__metaPillText_01}>
-                          GPS ({item.radiusMeters}m)
+                          Bán kính {item.radiusMeters}m
                         </Text>
                       </View>
 
@@ -437,18 +480,6 @@ export default function HostDashboardScreen() {
                           {item.durationMinutes} phút
                         </Text>
                       </View>
-                    </View>
-
-                    <View style={styles.hostManage__beaconRow_01}>
-                      <View
-                        style={[
-                          styles.hostManage__beaconDot_01,
-                          { backgroundColor: COLORS.primaryGreen },
-                        ]}
-                      />
-                      <Text style={styles.hostManage__beaconText_01}>
-                        Tọa độ GPS: {item.latitude.toFixed(4)}° N, {item.longitude.toFixed(4)}° E
-                      </Text>
                     </View>
 
                     <TouchableOpacity
@@ -470,7 +501,7 @@ export default function HostDashboardScreen() {
                             color={COLORS.primaryGreen}
                             style={{ marginRight: 8 }}
                           />
-                          <Text style={styles.hostManage__startButtonText_01}>Bắt đầu ngay</Text>
+                          <Text style={styles.hostManage__startButtonText_01}>Bắt đầu</Text>
                         </>
                       )}
                     </TouchableOpacity>
@@ -485,7 +516,7 @@ export default function HostDashboardScreen() {
                             style={{ marginRight: 5 }}
                           />
                           <Text style={styles.hostManage__delegatedBannerText_01} numberOfLines={1}>
-                            Ủy quyền: {activeDelegation.receiverEmail} ({activeDelegation.durationHours}h)
+                            Đã bàn giao: {activeDelegation.receiverEmail} • {activeDelegation.durationHours} giờ
                           </Text>
                         </View>
                         <TouchableOpacity
@@ -508,7 +539,7 @@ export default function HostDashboardScreen() {
                           style={{ marginRight: 6 }}
                         />
                         <Text style={styles.hostManage__delegateLinkText_01}>
-                          Bàn giao quyền cho GV dạy thay
+                          Bàn giao dạy thay
                         </Text>
                       </TouchableOpacity>
                     )}
@@ -525,11 +556,6 @@ export default function HostDashboardScreen() {
                   <Text style={styles.hostManage__courseTitle_01} numberOfLines={2}>
                     {item.title}
                   </Text>
-                  <View style={styles.hostManage__shiftBadge_01}>
-                    <Text style={styles.hostManage__shiftBadgeText_01}>
-                      {item.shiftText || "Ca học"}
-                    </Text>
-                  </View>
                 </View>
 
                 <View style={styles.hostManage__pillsRow_01}>
@@ -540,7 +566,9 @@ export default function HostDashboardScreen() {
                       color={COLORS.textMuted}
                       style={{ marginRight: 4 }}
                     />
-                    <Text style={styles.hostManage__metaPillText_01}>{item.roomName}</Text>
+                    <Text style={styles.hostManage__metaPillText_01}>
+                      {formatRoomLabel(item.roomName)}
+                    </Text>
                   </View>
 
                   <View style={styles.hostManage__metaPill_01}>
@@ -551,7 +579,7 @@ export default function HostDashboardScreen() {
                       style={{ marginRight: 4 }}
                     />
                     <Text style={styles.hostManage__metaPillText_01}>
-                      GPS ({item.radiusMeters}m)
+                      Bán kính {item.radiusMeters}m
                     </Text>
                   </View>
 
@@ -579,7 +607,7 @@ export default function HostDashboardScreen() {
                     color={COLORS.primaryGreen}
                     style={{ marginRight: 8 }}
                   />
-                  <Text style={styles.hostManage__startButtonText_01}>Bắt đầu ngay</Text>
+                  <Text style={styles.hostManage__startButtonText_01}>Bắt đầu</Text>
                 </TouchableOpacity>
 
                 {item.isDelegated ? (
@@ -587,13 +615,18 @@ export default function HostDashboardScreen() {
                     <View style={styles.hostManage__delegatedInfo_01}>
                       <Ionicons name="time-outline" size={15} color="#0284C7" style={{ marginRight: 5 }} />
                       <Text style={styles.hostManage__delegatedBannerText_01} numberOfLines={1}>
-                        Ủy quyền: {item.delegatedToEmail} ({item.delegatedHours}h)
+                        Đã bàn giao: {item.delegatedToEmail} • {item.delegatedHours} giờ
                       </Text>
                     </View>
                     <TouchableOpacity
                       onPress={() => {
                         revokeDelegation(item.id);
-                        Alert.alert("Thu hồi thành công", "Đã thu hồi quyền quản lý ca học.");
+                        setAlertModal({
+                          visible: true,
+                          title: "Đã thu hồi",
+                          message: "Đã thu hồi quyền quản lý ca học.",
+                          type: "success",
+                        });
                       }}
                       style={styles.hostManage__revokeBtn_01}
                     >
@@ -613,7 +646,7 @@ export default function HostDashboardScreen() {
                       style={{ marginRight: 6 }}
                     />
                     <Text style={styles.hostManage__delegateLinkText_01}>
-                      Bàn giao quyền cho GV dạy thay
+                      Bàn giao dạy thay
                     </Text>
                   </TouchableOpacity>
                 )}
@@ -622,13 +655,13 @@ export default function HostDashboardScreen() {
           </View>
         )}
 
-        {/* Section: Received Delegations (Live DB when logged in, fallback otherwise) */}
+        {/* Section: Received Delegations */}
         {token && receivedDelegations.length > 0 ? (
           <View style={styles.hostManage__receivedSection_01}>
             <View style={styles.hostManage__sectionHeader_01}>
-              <Ionicons name="git-pull-request-outline" size={17} color="#0284C7" style={{ marginRight: 6 }} />
-              <Text style={[styles.hostManage__sectionTitle_01, { color: "#0369A1" }]}>
-                Ca học được ủy quyền nhận ({receivedDelegations.length})
+              <Ionicons name="git-pull-request-outline" size={17} color={COLORS.textDark} style={{ marginRight: 6 }} />
+              <Text style={styles.hostManage__sectionTitle_01}>
+                Ca dạy thay được bàn giao
               </Text>
             </View>
 
@@ -638,28 +671,27 @@ export default function HostDashboardScreen() {
               return (
                 <View
                   key={`rx-del-${del.id}`}
-                  style={[styles.hostManage__card_01, styles.hostManage__receivedCard_01]}
+                  style={styles.hostManage__card_01}
                 >
                   <View style={styles.hostManage__cardHeaderRow_01}>
                     <Text style={styles.hostManage__courseTitle_01} numberOfLines={2}>
                       {title}
                     </Text>
-                    <View style={styles.hostManage__receivedBadge_01}>
-                      <Text style={styles.hostManage__receivedBadgeText_01}>Được ủy quyền</Text>
-                    </View>
                   </View>
 
                   <View style={styles.hostManage__delegatedFromRow_01}>
-                    <Ionicons name="person-outline" size={13} color="#0369A1" style={{ marginRight: 4 }} />
+                    <Ionicons name="person-outline" size={13} color={COLORS.textMuted} style={{ marginRight: 4 }} />
                     <Text style={styles.hostManage__delegatedFromText_01}>
-                      Ủy quyền bởi: {del.senderEmail} ({del.durationHours}h)
+                      Từ {del.senderEmail} • {del.durationHours} giờ
                     </Text>
                   </View>
 
                   <View style={styles.hostManage__pillsRow_01}>
                     <View style={styles.hostManage__metaPill_01}>
                       <Ionicons name="location-outline" size={14} color={COLORS.textMuted} style={{ marginRight: 4 }} />
-                      <Text style={styles.hostManage__metaPillText_01}>{roomName}</Text>
+                      <Text style={styles.hostManage__metaPillText_01}>
+                        {formatRoomLabel(roomName)}
+                      </Text>
                     </View>
                     {del.template ? (
                       <View style={styles.hostManage__metaPill_01}>
@@ -670,7 +702,7 @@ export default function HostDashboardScreen() {
                   </View>
 
                   <TouchableOpacity
-                    style={[styles.hostManage__startButton_01, { backgroundColor: "#0284C7" }]}
+                    style={styles.hostManage__startButton_01}
                     onPress={() => {
                       if (del.session && del.session.status === "ACTIVE") {
                         setActiveSession(del.session.id);
@@ -684,9 +716,9 @@ export default function HostDashboardScreen() {
                     }}
                     activeOpacity={0.88}
                   >
-                    <Ionicons name="flash" size={16} color="#FFFFFF" style={{ marginRight: 8 }} />
+                    <Ionicons name="flash" size={16} color={COLORS.primaryGreen} style={{ marginRight: 8 }} />
                     <Text style={styles.hostManage__startButtonText_01}>
-                      {del.session?.status === "ACTIVE" ? "Vào theo dõi ca dạy thay" : "Chủ trì ca dạy thay"}
+                      {del.session?.status === "ACTIVE" ? "Vào phiên" : "Chủ trì"}
                     </Text>
                   </TouchableOpacity>
                 </View>
@@ -696,76 +728,63 @@ export default function HostDashboardScreen() {
         ) : !token && localReceivedTemplates.length > 0 ? (
           <View style={styles.hostManage__receivedSection_01}>
             <View style={styles.hostManage__sectionHeader_01}>
-              <Ionicons name="git-pull-request-outline" size={17} color="#0284C7" style={{ marginRight: 6 }} />
-              <Text style={[styles.hostManage__sectionTitle_01, { color: "#0369A1" }]}>
-                Ca học được ủy quyền nhận
+              <Ionicons name="git-pull-request-outline" size={17} color={COLORS.textDark} style={{ marginRight: 6 }} />
+              <Text style={styles.hostManage__sectionTitle_01}>
+                Ca dạy thay được bàn giao
               </Text>
             </View>
 
             {localReceivedTemplates.map((item) => (
               <View
                 key={`received-${item.id}`}
-                style={[styles.hostManage__card_01, styles.hostManage__receivedCard_01]}
+                style={styles.hostManage__card_01}
               >
                 <View style={styles.hostManage__cardHeaderRow_01}>
                   <Text style={styles.hostManage__courseTitle_01} numberOfLines={2}>
                     {item.title}
                   </Text>
-                  <View style={styles.hostManage__receivedBadge_01}>
-                    <Text style={styles.hostManage__receivedBadgeText_01}>Được ủy quyền</Text>
-                  </View>
                 </View>
 
                 <View style={styles.hostManage__delegatedFromRow_01}>
-                  <Ionicons name="person-outline" size={13} color="#0369A1" style={{ marginRight: 4 }} />
+                  <Ionicons name="person-outline" size={13} color={COLORS.textMuted} style={{ marginRight: 4 }} />
                   <Text style={styles.hostManage__delegatedFromText_01}>
-                    Ủy quyền bởi: {item.delegatedFromEmail} ({item.delegatedHours}h)
+                    Từ {item.delegatedFromEmail} • {item.delegatedHours} giờ
                   </Text>
                 </View>
 
                 <TouchableOpacity
-                  style={[styles.hostManage__startButton_01, { backgroundColor: "#0284C7" }]}
+                  style={styles.hostManage__startButton_01}
                   onPress={() => handleStartDemoSession(item)}
                   activeOpacity={0.88}
                 >
-                  <Ionicons name="flash" size={16} color="#FFFFFF" style={{ marginRight: 8 }} />
-                  <Text style={styles.hostManage__startButtonText_01}>Chủ trì ca dạy thay</Text>
+                  <Ionicons name="flash" size={16} color={COLORS.primaryGreen} style={{ marginRight: 8 }} />
+                  <Text style={styles.hostManage__startButtonText_01}>Chủ trì</Text>
                 </TouchableOpacity>
               </View>
             ))}
           </View>
         ) : null}
 
-        {/* Bottom Section: Create New Template Button & Security Note */}
-        <View style={styles.hostManage__bottomSection_01}>
-          <TouchableOpacity
-            style={styles.hostManage__createTemplateButton_01}
-            onPress={() => router.push("/(host)/create-template")}
-            activeOpacity={0.85}
-          >
-            <Ionicons
-              name="add-circle-outline"
-              size={18}
-              color="#334155"
-              style={{ marginRight: 8 }}
-            />
-            <Text style={styles.hostManage__createTemplateButtonText_01}>
-              Tạo mẫu lớp học mới
-            </Text>
-          </TouchableOpacity>
-
-          <View style={styles.hostManage__securityNotice_01}>
-            <Ionicons
-              name="lock-closed-outline"
-              size={14}
-              color={COLORS.textMuted}
-              style={{ marginRight: 6 }}
-            />
-            <Text style={styles.hostManage__securityNoticeText_01}>
-              Được mã hóa xác thực thiết bị và định vị cục bộ
-            </Text>
+        {/* Bottom Create Button (only when not already shown in EmptyStateView) */}
+        {showBottomCreateButton ? (
+          <View style={styles.hostManage__bottomSection_01}>
+            <TouchableOpacity
+              style={styles.hostManage__createTemplateButton_01}
+              onPress={() => router.push("/(host)/create-template")}
+              activeOpacity={0.85}
+            >
+              <Ionicons
+                name="add-circle-outline"
+                size={18}
+                color="#334155"
+                style={{ marginRight: 8 }}
+              />
+              <Text style={styles.hostManage__createTemplateButtonText_01}>
+                Tạo mẫu mới
+              </Text>
+            </TouchableOpacity>
           </View>
-        </View>
+        ) : null}
       </ScrollView>
 
       {/* Delegation Modal */}
@@ -791,10 +810,20 @@ export default function HostDashboardScreen() {
           });
         }}
         title="Đang có phiên điểm danh mở"
-        message={`Bạn đang mở phiên "${conflictSession?.title || ""}" (Mã ${conflictSession?.sessionCode || ""}). Bạn có muốn quay lại phiên đó ngay không?`}
+        message={`Phiên "${conflictSession?.title || ""}" đang hoạt động. Bạn muốn quay lại phiên này không?`}
         type="info"
-        confirmText="Vào phiên đang mở"
+        confirmText="Vào phiên"
         cancelText="Đóng"
+      />
+
+      {/* General Alert */}
+      <CustomAlertModal
+        visible={alertModal.visible}
+        onClose={() => setAlertModal((prev) => ({ ...prev, visible: false }))}
+        title={alertModal.title}
+        message={alertModal.message}
+        type={alertModal.type}
+        confirmText="Đóng"
       />
 
       {/* Logout Confirmation */}
@@ -802,13 +831,13 @@ export default function HostDashboardScreen() {
         visible={isLogoutConfirmOpen}
         onClose={() => setIsLogoutConfirmOpen(false)}
         onConfirm={() => void handleConfirmLogout()}
-        title="Đăng xuất tài khoản"
-        message="Bạn có muốn đăng xuất khỏi tài khoản Giảng viên hiện tại?"
+        title="Đăng xuất"
+        message="Bạn có muốn đăng xuất khỏi tài khoản hiện tại?"
         type="warning"
         confirmText="Đăng xuất"
         cancelText="Hủy"
       />
-    </View>
+    </SafeAreaView>
   );
 }
 
@@ -819,65 +848,85 @@ const styles = StyleSheet.create({
   },
   hostManage__scrollContent_01: {
     paddingHorizontal: 20,
-    paddingTop: 52,
+    paddingTop: 14,
     paddingBottom: 42,
   },
   hostManage__header_01: {
-    flexDirection: "row",
-    alignItems: "flex-start",
-    justifyContent: "space-between",
+    gap: 10,
     marginBottom: 16,
   },
-  hostManage__titleGroup_01: {
-    flex: 1,
+  topHeaderBar: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
   },
-  hostManage__title_01: {
-    fontFamily: FONTS.bold,
-    fontSize: 26,
+  logoRow: {
+    flexDirection: "row",
+    alignItems: "center",
+  },
+  logoIconCircle: {
+    width: 32,
+    height: 32,
+    borderRadius: RADIUS.full,
+    backgroundColor: COLORS.cardDark,
+    alignItems: "center",
+    justifyContent: "center",
+    marginRight: 8,
+    position: "relative",
+  },
+  logoAccentDot: {
+    position: "absolute",
+    top: 2,
+    right: 2,
+    width: 7,
+    height: 7,
+    borderRadius: 3.5,
+    backgroundColor: COLORS.primaryGreen,
+  },
+  logoText: {
+    fontFamily: FONTS.extraBold,
+    fontSize: 22,
     color: COLORS.textDark,
     letterSpacing: -0.5,
   },
-  hostManage__dateBadge_01: {
-    alignSelf: "flex-start",
-    backgroundColor: "#F1F5F9",
-    borderRadius: RADIUS.full,
-    paddingHorizontal: 12,
-    paddingVertical: 5,
-    marginTop: 7,
+  logoDot: {
+    color: COLORS.primaryGreen,
   },
-  hostManage__dateBadgeText_01: {
-    fontFamily: FONTS.medium,
+  logoutChip: {
+    flexDirection: "row",
+    alignItems: "center",
+    backgroundColor: "#FFFFFF",
+    borderWidth: 1,
+    borderColor: "#E2E8F0",
+    paddingHorizontal: 12,
+    paddingVertical: 7,
+    borderRadius: RADIUS.full,
+  },
+  logoutChipText: {
+    fontFamily: FONTS.semiBold,
+    fontSize: 12,
+    color: COLORS.textDark,
+  },
+  dateText: {
+    fontFamily: FONTS.semiBold,
     fontSize: 12,
     color: COLORS.textMuted,
+  },
+  hostManage__titleGroup_01: {
+    gap: 3,
+    marginTop: 4,
+  },
+  hostManage__title_01: {
+    fontFamily: FONTS.bold,
+    fontSize: 25,
+    color: COLORS.textDark,
+    letterSpacing: -0.5,
   },
   hostProfileSubtext: {
     fontFamily: FONTS.medium,
     fontSize: 12,
-    color: COLORS.primaryGreenDark,
-    marginTop: 6,
-  },
-  hostManage__avatarWrapper_01: {
-    position: "relative",
-    marginLeft: 12,
-  },
-  hostManage__avatarCircle_01: {
-    width: 44,
-    height: 44,
-    borderRadius: 22,
-    backgroundColor: COLORS.cardDark,
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  hostManage__onlineDot_01: {
-    position: "absolute",
-    bottom: -1,
-    right: -1,
-    width: 13,
-    height: 13,
-    borderRadius: 6.5,
-    backgroundColor: COLORS.primaryGreen,
-    borderWidth: 2.5,
-    borderColor: "#FFFFFF",
+    color: COLORS.textMuted,
+    marginTop: 2,
   },
   authNoticeCard: {
     flexDirection: "row",

@@ -10,6 +10,7 @@ import {
   ActivityIndicator,
   Linking,
 } from "react-native";
+import { SafeAreaView } from "react-native-safe-area-context";
 import { useRouter } from "expo-router";
 import { Ionicons, MaterialCommunityIcons } from "@expo/vector-icons";
 import { useLocation } from "../../src/hooks/useLocation";
@@ -29,7 +30,7 @@ export default function CreateTemplateScreen() {
   const { isOnline } = useRealtimeNetworkSync(null);
 
   const [title, setTitle] = useState("Phát triển Ứng dụng Di động - CO3043");
-  const [roomName, setRoomName] = useState("Phòng H6-602");
+  const [roomName, setRoomName] = useState("H6-602");
   const [radiusMeters, setRadiusMeters] = useState<20 | 50 | 100>(50);
   const [coords, setCoords] = useState<{ latitude: number; longitude: number } | null>({
     latitude: 10.7725,
@@ -68,9 +69,8 @@ export default function CreateTemplateScreen() {
     } else {
       setAlertConfig({
         visible: true,
-        title: "Lỗi vị trí GPS",
-        message:
-          "Không thể truy cập GPS. Vui lòng bật Dịch vụ Vị trí và cấp quyền định vị cho ứng dụng trong Cài đặt.",
+        title: "Không thể lấy vị trí",
+        message: "Vui lòng bật định vị và cấp quyền vị trí trong Cài đặt.",
         type: "warning",
         confirmText: "Mở Cài đặt",
         cancelText: "Đóng",
@@ -130,7 +130,7 @@ export default function CreateTemplateScreen() {
         setAlertConfig({
           visible: true,
           title: "Lưu thành công",
-          message: "Đã lưu cấu hình mẫu điểm danh lên cơ sở dữ liệu!",
+          message: "Đã lưu mẫu ca học mới.",
           type: "success",
           confirmText: "Hoàn tất",
           onConfirm: () => {
@@ -160,10 +160,10 @@ export default function CreateTemplateScreen() {
 
     setAlertConfig({
       visible: true,
-      title: "Thành công",
-      message: "Đã lưu cấu hình mẫu điểm danh mới!",
+      title: "Lưu thành công",
+      message: "Đã lưu mẫu ca học mới.",
       type: "success",
-      confirmText: "OK",
+      confirmText: "Hoàn tất",
       onConfirm: () => {
         setAlertConfig((prev) => ({ ...prev, visible: false }));
         router.back();
@@ -172,7 +172,7 @@ export default function CreateTemplateScreen() {
   };
 
   return (
-    <View style={styles.hostTemplate__container_01} data-component="CreateTemplateScreen">
+    <SafeAreaView style={styles.hostTemplate__container_01} edges={["top"]} data-component="CreateTemplateScreen">
       {/* Header */}
       <View style={styles.hostTemplate__header_01}>
         <TouchableOpacity
@@ -184,8 +184,7 @@ export default function CreateTemplateScreen() {
         </TouchableOpacity>
 
         <View style={styles.hostTemplate__headerTitleGroup_01}>
-          <Text style={styles.hostTemplate__headerTitle_01}>Cấu hình mẫu điểm danh</Text>
-          <Text style={styles.hostTemplate__headerSubtitle_01}>Tùy chỉnh thông số phòng học & GPS</Text>
+          <Text style={styles.hostTemplate__headerTitle_01}>Tạo mẫu ca học</Text>
         </View>
       </View>
 
@@ -198,7 +197,7 @@ export default function CreateTemplateScreen() {
 
         {/* Card 1: Môn học */}
         <View style={[styles.hostTemplate__card_01, titleError ? styles.cardErrorBorder : null]}>
-          <Text style={styles.hostTemplate__cardLabel_01}>MÔN HỌC *</Text>
+          <Text style={styles.hostTemplate__cardLabel_01}>MÔN HỌC</Text>
           <View style={styles.hostTemplate__cardInputRow_01}>
             <TextInput
               style={styles.hostTemplate__cardInput_01}
@@ -207,7 +206,7 @@ export default function CreateTemplateScreen() {
                 setTitle(text);
                 if (titleError) setTitleError(null);
               }}
-              placeholder="VD: Phát triển Ứng dụng Di động - CO3043"
+              placeholder="Tên môn học"
               placeholderTextColor={COLORS.textSubtle}
             />
             <Ionicons name="school-outline" size={22} color={COLORS.textSubtle} />
@@ -215,9 +214,9 @@ export default function CreateTemplateScreen() {
           {titleError ? <Text style={styles.inlineError}>{titleError}</Text> : null}
         </View>
 
-        {/* Card 2: Phòng học / Địa điểm */}
+        {/* Card 2: Phòng học */}
         <View style={[styles.hostTemplate__card_02, roomError ? styles.cardErrorBorder : null]}>
-          <Text style={styles.hostTemplate__cardLabel_02}>PHÒNG HỌC / ĐỊA ĐIỂM *</Text>
+          <Text style={styles.hostTemplate__cardLabel_02}>PHÒNG HỌC</Text>
           <View style={styles.hostTemplate__cardInputRow_02}>
             <TextInput
               style={styles.hostTemplate__cardInput_02}
@@ -226,7 +225,7 @@ export default function CreateTemplateScreen() {
                 setRoomName(text);
                 if (roomError) setRoomError(null);
               }}
-              placeholder="VD: Phòng H6-602"
+              placeholder="H6-602"
               placeholderTextColor={COLORS.textSubtle}
             />
             <MaterialCommunityIcons name="door-sliding" size={22} color={COLORS.textSubtle} />
@@ -234,13 +233,13 @@ export default function CreateTemplateScreen() {
           {roomError ? <Text style={styles.inlineError}>{roomError}</Text> : null}
         </View>
 
-        {/* Card 3: Bán kính định vị GPS */}
+        {/* Card 3: Bán kính định vị */}
         <View style={styles.hostTemplate__cardBox_01}>
           <View style={styles.hostTemplate__cardHeaderRow_01}>
             <View style={styles.hostTemplate__iconBadgeGreen_01}>
               <MaterialCommunityIcons name="map-marker-outline" size={18} color={COLORS.primaryGreenDark} />
             </View>
-            <Text style={styles.hostTemplate__cardHeading_01}>Bán kính định vị GPS</Text>
+            <Text style={styles.hostTemplate__cardHeading_01}>Bán kính lớp học</Text>
           </View>
 
           <View style={styles.hostTemplate__pillsRow_01}>
@@ -266,7 +265,7 @@ export default function CreateTemplateScreen() {
                         : styles.hostTemplate__pillTextInactive_01,
                     ]}
                   >
-                    {radius === 50 ? "50m (Khuyên dùng)" : `${radius}m`}
+                    {radius}m
                   </Text>
                 </TouchableOpacity>
               );
@@ -289,7 +288,7 @@ export default function CreateTemplateScreen() {
                   style={{ marginRight: 8 }}
                 />
                 <Text style={styles.hostTemplate__gpsButtonText_01}>
-                  Lấy tọa độ vị trí hiện tại của tôi
+                  Lấy vị trí hiện tại
                 </Text>
               </>
             )}
@@ -298,21 +297,21 @@ export default function CreateTemplateScreen() {
           <View style={styles.hostTemplate__coordChip_01}>
             <View style={styles.hostTemplate__greenDot_01} />
             <Text style={styles.hostTemplate__coordText_01} numberOfLines={2}>
-              <Text style={{ fontFamily: FONTS.semiBold, color: COLORS.textDark }}>Tọa độ: </Text>
-              {locationName} ({coords ? `${coords.latitude}° N, ${coords.longitude}° E` : "Chưa xác định"})
+              <Text style={{ fontFamily: FONTS.semiBold, color: COLORS.textDark }}>{locationName}: </Text>
+              {coords ? `${coords.latitude}° N, ${coords.longitude}° E` : "Chưa xác định"}
             </Text>
           </View>
         </View>
 
-        {/* Section Header: YÊU CẦU XÁC THỰC BỔ SUNG */}
+        {/* Section Header */}
         <View style={styles.hostTemplate__sectionWrap_01}>
-          <Text style={styles.hostTemplate__sectionLabel_01}>YÊU CẦU XÁC THỰC & THỜI LƯỢNG</Text>
+          <Text style={styles.hostTemplate__sectionLabel_01}>XÁC THỰC VÀ THỜI LƯỢNG</Text>
         </View>
 
         <View style={styles.hostTemplate__cardBox_02}>
           <View style={styles.hostTemplate__toggleRow_01}>
             <View style={styles.hostTemplate__toggleTextGroup_01}>
-              <Text style={styles.hostTemplate__toggleTitle_01}>Định vị GPS thời gian thực bắt buộc</Text>
+              <Text style={styles.hostTemplate__toggleTitle_01}>Kiểm tra vị trí lớp học</Text>
               <Text style={styles.hostTemplate__toggleSubtitle_01}>
                 Sinh viên phải nằm trong bán kính đã chọn
               </Text>
@@ -331,7 +330,7 @@ export default function CreateTemplateScreen() {
             <View style={styles.hostTemplate__toggleTextGroup_02}>
               <Text style={styles.hostTemplate__toggleTitle_02}>Khóa thiết bị sinh viên</Text>
               <Text style={styles.hostTemplate__toggleSubtitle_02}>
-                Mỗi sinh viên chỉ điểm danh trên 1 máy (Hardware UUID)
+                Mỗi tài khoản chỉ điểm danh trên một thiết bị
               </Text>
             </View>
             <Switch
@@ -345,7 +344,7 @@ export default function CreateTemplateScreen() {
           <View style={styles.hostTemplate__divider_02} />
 
           <View style={styles.hostTemplate__durationWrap_01}>
-            <Text style={styles.hostTemplate__durationLabel_01}>THỜI LƯỢNG MỞ PHIÊN MẶC ĐỊNH</Text>
+            <Text style={styles.hostTemplate__durationLabel_01}>THỜI LƯỢNG MỞ PHIÊN</Text>
             <View style={styles.hostTemplate__pillsRow_02}>
               {[5, 10, 15, 30].map((mins) => {
                 const isSelected = durationMinutes === mins;
@@ -397,7 +396,7 @@ export default function CreateTemplateScreen() {
                 color="#FFFFFF"
                 style={{ marginRight: 8 }}
               />
-              <Text style={styles.hostTemplate__submitButtonText_01}>LƯU CẤU HÌNH MẪU</Text>
+              <Text style={styles.hostTemplate__submitButtonText_01}>Lưu mẫu</Text>
             </>
           )}
         </TouchableOpacity>
@@ -409,11 +408,11 @@ export default function CreateTemplateScreen() {
         title={alertConfig.title}
         message={alertConfig.message}
         type={alertConfig.type}
-        confirmText={alertConfig.confirmText || "OK"}
+        confirmText={alertConfig.confirmText || "Đóng"}
         cancelText={alertConfig.cancelText}
         onConfirm={alertConfig.onConfirm}
       />
-    </View>
+    </SafeAreaView>
   );
 }
 
@@ -426,7 +425,7 @@ const styles = StyleSheet.create({
     flexDirection: "row",
     alignItems: "center",
     paddingHorizontal: 20,
-    paddingTop: 52,
+    paddingTop: 14,
     paddingBottom: 14,
     backgroundColor: "#F8FAFC",
   },

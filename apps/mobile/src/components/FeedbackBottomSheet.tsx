@@ -62,10 +62,6 @@ export function FeedbackBottomSheet({
     });
 
   const roundedDistance = Math.max(0, Math.round(distanceMeters));
-  const overflowMeters =
-    typeof radiusMeters === "number" && roundedDistance > radiusMeters
-      ? roundedDistance - radiusMeters
-      : null;
 
   return (
     <Modal visible={visible} transparent animationType="slide" onRequestClose={onClose}>
@@ -82,25 +78,16 @@ export function FeedbackBottomSheet({
             {status === "SUCCESS" ? (
               <>
                 <View style={[styles.iconCircle, styles.successCircle]}>
-                  <Ionicons name="checkmark-circle" size={44} color={COLORS.primaryGreen} />
+                  <Ionicons name="checkmark-circle" size={40} color={COLORS.primaryGreen} />
                 </View>
 
-                <Text style={[styles.statusTitle, { color: "#15803D" }]}>
-                  ĐIỂM DANH THÀNH CÔNG
-                </Text>
+                <Text style={styles.statusTitle}>Điểm danh thành công</Text>
 
-                {isFlagged ? (
-                  <View style={styles.flaggedNoticePill}>
-                    <Ionicons name="warning-outline" size={14} color="#C2410C" style={{ marginRight: 5 }} />
-                    <Text style={styles.flaggedNoticeText}>
-                      Tín hiệu GPS yếu • Đã ghi nhận ở trạng thái cần đối soát
-                    </Text>
-                  </View>
-                ) : (
-                  <Text style={styles.subtitleText}>
-                    {message || "Hệ thống đã xác thực vị trí & thiết bị và ghi nhận có mặt trên máy chủ."}
-                  </Text>
-                )}
+                <Text style={styles.subtitleText}>
+                  {isFlagged
+                    ? "Đã ghi nhận có mặt ở trạng thái cần đối soát."
+                    : "Đã ghi nhận có mặt trên hệ thống."}
+                </Text>
 
                 <View style={styles.detailCard}>
                   <View style={styles.detailRow}>
@@ -121,8 +108,8 @@ export function FeedbackBottomSheet({
                     <>
                       <View style={styles.detailDivider} />
                       <View style={styles.detailRow}>
-                        <Text style={styles.detailLabel}>Khoảng cách GPS</Text>
-                        <Text style={styles.detailValue}>~{roundedDistance}m so với tâm phòng</Text>
+                        <Text style={styles.detailLabel}>Khoảng cách</Text>
+                        <Text style={styles.detailValue}>{roundedDistance} m</Text>
                       </View>
                     </>
                   ) : null}
@@ -134,34 +121,23 @@ export function FeedbackBottomSheet({
             {status === "OUT_OF_BOUNDS" ? (
               <>
                 <View style={[styles.iconCircle, styles.errorCircle]}>
-                  <Ionicons name="location" size={36} color={COLORS.dangerRed} />
+                  <Ionicons name="location" size={34} color={COLORS.dangerRed} />
                 </View>
 
-                <Text style={[styles.statusTitle, { color: "#DC2626" }]}>
-                  NGOÀI VÙNG ĐỊNH VỊ GPS
-                </Text>
+                <Text style={styles.statusTitle}>Ngoài phạm vi lớp học</Text>
 
                 <Text style={styles.subtitleText}>
-                  {message || "Vị trí hiện tại của bạn đang vượt ra ngoài bán kính điểm danh của phòng học."}
+                  Hãy di chuyển vào phòng {roomName} rồi thử lại.
                 </Text>
 
                 <View style={styles.distanceHighlightCard}>
-                  <Text style={styles.distanceMetricLabel}>KHOẢNG CÁCH ĐO ĐƯỢC</Text>
-                  <Text style={styles.distanceMetricValue}>{roundedDistance} mét</Text>
-                  <Text style={styles.distanceMetricSub}>
-                    {typeof radiusMeters === "number"
-                      ? overflowMeters !== null
-                        ? `Bán kính cho phép: ${radiusMeters}m (lệch ngoài +${overflowMeters}m)`
-                        : `Bán kính cho phép của phòng ${roomName}: ${radiusMeters}m`
-                      : `Phòng học: ${roomName}`}
-                  </Text>
-                </View>
-
-                <View style={styles.tipBox}>
-                  <Ionicons name="walk-outline" size={16} color="#991B1B" style={{ marginRight: 8, marginTop: 1 }} />
-                  <Text style={styles.tipText}>
-                    Hãy di chuyển vào bên trong phòng {roomName}, đứng gần cửa sổ nếu tín hiệu GPS yếu rồi bấm Thử lại.
-                  </Text>
+                  <Text style={styles.distanceMetricLabel}>Khoảng cách hiện tại</Text>
+                  <Text style={styles.distanceMetricValue}>{roundedDistance} m</Text>
+                  {typeof radiusMeters === "number" ? (
+                    <Text style={styles.distanceMetricSub}>
+                      Phạm vi cho phép: {radiusMeters} m
+                    </Text>
+                  ) : null}
                 </View>
               </>
             ) : null}
@@ -170,36 +146,14 @@ export function FeedbackBottomSheet({
             {status === "DEVICE_MISMATCH" ? (
               <>
                 <View style={[styles.iconCircle, styles.warningCircle]}>
-                  <MaterialCommunityIcons name="cellphone-lock" size={36} color="#D97706" />
+                  <MaterialCommunityIcons name="cellphone-lock" size={34} color="#D97706" />
                 </View>
 
-                <Text style={[styles.statusTitle, { color: "#B45309" }]}>
-                  SAI THIẾT BỊ ĐÃ LIÊN KẾT
-                </Text>
+                <Text style={styles.statusTitle}>Sai thiết bị đăng ký</Text>
 
                 <Text style={styles.subtitleText}>
-                  {message ||
-                    "Tài khoản sinh viên đã được khóa chặt với một thiết bị phần cứng (Hardware UUID) khác để chống điểm danh hộ."}
+                  Tài khoản này đã liên kết với thiết bị khác. Vui lòng dùng đúng điện thoại đã đăng ký hoặc liên hệ giảng viên.
                 </Text>
-
-                <View style={styles.detailCard}>
-                  <View style={styles.detailRow}>
-                    <Text style={styles.detailLabel}>Chính sách bảo mật</Text>
-                    <Text style={styles.detailValue}>Khóa Hardware UUID (1 máy / 1 SV)</Text>
-                  </View>
-                  <View style={styles.detailDivider} />
-                  <View style={styles.detailRow}>
-                    <Text style={styles.detailLabel}>Thiết bị hiện tại</Text>
-                    <Text style={styles.detailValueMono}>{maskDeviceUuid(deviceUuid)}</Text>
-                  </View>
-                </View>
-
-                <View style={[styles.tipBox, styles.tipBoxWarning]}>
-                  <Ionicons name="shield-half-outline" size={16} color="#92400E" style={{ marginRight: 8, marginTop: 1 }} />
-                  <Text style={[styles.tipText, { color: "#92400E" }]}>
-                    Vui lòng sử dụng đúng điện thoại đã đăng ký ban đầu hoặc liên hệ Giảng viên phụ trách ca học để được hỗ trợ mở khóa.
-                  </Text>
-                </View>
               </>
             ) : null}
 
@@ -207,16 +161,13 @@ export function FeedbackBottomSheet({
             {status === "OFFLINE_QUEUED" ? (
               <>
                 <View style={[styles.iconCircle, styles.offlineCircle]}>
-                  <Ionicons name="cloud-offline" size={36} color="#B45309" />
+                  <Ionicons name="cloud-offline" size={34} color="#B45309" />
                 </View>
 
-                <Text style={[styles.statusTitle, { color: "#92400E" }]}>
-                  ĐÃ LƯU NGOẠI TUYẾN
-                </Text>
+                <Text style={styles.statusTitle}>Đã lưu ngoại tuyến</Text>
 
                 <Text style={styles.subtitleText}>
-                  {message ||
-                    "Thiết bị tạm mất kết nối mạng. Bản ghi điểm danh đã được lưu an toàn vào Hàng đợi Ngoại tuyến (Offline Queue) và sẽ tự động đồng bộ ngay khi có mạng."}
+                  Bản ghi sẽ tự động đồng bộ khi có kết nối mạng.
                 </Text>
 
                 <View style={styles.detailCard}>
@@ -231,13 +182,13 @@ export function FeedbackBottomSheet({
                   </View>
                   <View style={styles.detailDivider} />
                   <View style={styles.detailRow}>
-                    <Text style={styles.detailLabel}>Giờ ghi nhận cục bộ</Text>
+                    <Text style={styles.detailLabel}>Thời gian lưu</Text>
                     <Text style={styles.detailValue}>{displayTime}</Text>
                   </View>
                   <View style={styles.detailDivider} />
                   <View style={styles.detailRow}>
-                    <Text style={styles.detailLabel}>Hàng đợi chờ gửi</Text>
-                    <Text style={styles.offlineQueueBadgeText}>{pendingCount} bản ghi chưa đồng bộ</Text>
+                    <Text style={styles.detailLabel}>Chờ đồng bộ</Text>
+                    <Text style={styles.offlineQueueBadgeText}>{pendingCount} bản ghi</Text>
                   </View>
                 </View>
               </>
@@ -267,19 +218,12 @@ export function FeedbackBottomSheet({
               </View>
             ) : (
               <TouchableOpacity
-                style={[
-                  styles.primaryButton,
-                  status === "SUCCESS" && styles.primaryButtonSuccess,
-                ]}
+                style={styles.primaryButton}
                 onPress={onClose}
                 activeOpacity={0.88}
               >
                 <Text style={styles.primaryButtonText}>
-                  {status === "SUCCESS"
-                    ? "Hoàn tất"
-                    : status === "OFFLINE_QUEUED"
-                    ? "Đã hiểu, chờ đồng bộ"
-                    : "Đóng"}
+                  {status === "SUCCESS" ? "Hoàn tất" : "Đóng"}
                 </Text>
               </TouchableOpacity>
             )}
@@ -341,10 +285,10 @@ const styles = StyleSheet.create({
     backgroundColor: "#FEF3C7",
   },
   statusTitle: {
-    fontFamily: FONTS.extraBold,
-    fontSize: 19,
+    fontFamily: FONTS.bold,
+    fontSize: 18,
+    color: COLORS.textDark,
     textAlign: "center",
-    letterSpacing: 0.2,
     marginBottom: 8,
   },
   subtitleText: {

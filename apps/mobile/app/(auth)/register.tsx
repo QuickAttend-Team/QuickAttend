@@ -9,7 +9,9 @@ import {
   Platform,
   ScrollView,
   ActivityIndicator,
+  type TextStyle,
 } from "react-native";
+import { SafeAreaView } from "react-native-safe-area-context";
 import { useRouter } from "expo-router";
 import { Ionicons, MaterialCommunityIcons } from "@expo/vector-icons";
 import {
@@ -196,350 +198,314 @@ export default function RegisterScreen() {
 
   const isHostEmailValid = roleTab === "HOST" && EDU_EMAIL_REGEX.test(email.trim());
 
+  const handleBack = () => {
+    if (router.canGoBack()) {
+      router.back();
+    } else {
+      router.replace("/");
+    }
+  };
+
   return (
-    <KeyboardAvoidingView
-      style={styles.screen}
-      behavior={Platform.OS === "ios" ? "padding" : undefined}
-    >
-      <ScrollView
-        contentContainerStyle={styles.scrollContent}
-        keyboardShouldPersistTaps="handled"
-        showsVerticalScrollIndicator={false}
+    <SafeAreaView style={styles.screen} edges={["top"]}>
+      {/* Fixed Top Bar */}
+      <View style={styles.topBar}>
+        <TouchableOpacity
+          style={styles.backButton}
+          onPress={handleBack}
+          accessibilityRole="button"
+          accessibilityLabel="Quay lại"
+        >
+          <Ionicons name="arrow-back" size={20} color={COLORS.textDark} />
+        </TouchableOpacity>
+
+        <Text style={styles.topBarTitle}>Đăng ký</Text>
+        <View style={{ width: 40 }} />
+      </View>
+
+      <KeyboardAvoidingView
+        style={styles.screen}
+        behavior={Platform.OS === "ios" ? "padding" : undefined}
       >
-        {/* Top Bar */}
-        <View style={styles.topBar}>
-          <TouchableOpacity
-            style={styles.backButton}
-            onPress={() => router.back()}
-            accessibilityRole="button"
-            accessibilityLabel="Quay lại"
-          >
-            <Ionicons name="arrow-back" size={20} color={COLORS.textDark} />
-          </TouchableOpacity>
+        <ScrollView
+          contentContainerStyle={styles.scrollContent}
+          keyboardShouldPersistTaps="handled"
+          showsVerticalScrollIndicator={false}
+        >
+          <View style={styles.centerBlock}>
+            <OfflineBanner isOnline={isOnline} />
 
-          <Text style={styles.topBarTitle}>Đăng ký tài khoản</Text>
-          <View style={{ width: 40 }} />
-        </View>
-
-        <OfflineBanner isOnline={isOnline} />
-
-        {/* Role Selector */}
-        <View style={styles.segmentedControl}>
-          <TouchableOpacity
-            style={[styles.segmentItem, roleTab === "GUEST" && styles.segmentItemActive]}
-            onPress={() => handleSwitchRole("GUEST")}
-            activeOpacity={0.85}
-          >
-            <Ionicons
-              name="person-outline"
-              size={16}
-              color={roleTab === "GUEST" ? "#FFFFFF" : COLORS.textMuted}
-              style={{ marginRight: 6 }}
-            />
-            <Text style={[styles.segmentText, roleTab === "GUEST" && styles.segmentTextActive]}>
-              Sinh viên (Guest)
-            </Text>
-          </TouchableOpacity>
-
-          <TouchableOpacity
-            style={[styles.segmentItem, roleTab === "HOST" && styles.segmentItemActive]}
-            onPress={() => handleSwitchRole("HOST")}
-            activeOpacity={0.85}
-          >
-            <Ionicons
-              name="school-outline"
-              size={16}
-              color={roleTab === "HOST" ? "#FFFFFF" : COLORS.textMuted}
-              style={{ marginRight: 6 }}
-            />
-            <Text style={[styles.segmentText, roleTab === "HOST" && styles.segmentTextActive]}>
-              Giảng viên (Host)
-            </Text>
-          </TouchableOpacity>
-        </View>
-
-        {/* Role Context Banner */}
-        <View style={styles.roleContextCard}>
-          <Ionicons
-            name={roleTab === "HOST" ? "shield-checkmark-outline" : "phone-portrait-outline"}
-            size={18}
-            color={COLORS.primaryGreenDark}
-            style={{ marginRight: 10, marginTop: 1 }}
-          />
-          <Text style={styles.roleContextText}>
-            {roleTab === "HOST"
-              ? "Tài khoản Giảng viên yêu cầu email trường có đuôi .edu hoặc .edu.vn để tự động cấp quyền mở phiên."
-              : "Tài khoản Sinh viên sẽ tự động gắn khóa phần cứng (Hardware UUID) với điện thoại này để chống điểm danh hộ."}
-          </Text>
-        </View>
-
-        {/* Main Form Card */}
-        <View style={styles.card}>
-          {formError ? (
-            <View style={styles.errorAlertBox} accessibilityRole="alert">
-              <Ionicons name="alert-circle" size={18} color={COLORS.dangerRed} style={{ marginRight: 8, marginTop: 1 }} />
-              <Text style={styles.errorAlertText}>{formError}</Text>
-            </View>
-          ) : null}
-
-          {/* Full Name */}
-          <View style={styles.fieldGroup}>
-            <Text style={styles.label}>HỌ VÀ TÊN *</Text>
-            <View style={[styles.inputWrapper, fieldErrors.fullName ? styles.inputWrapperError : null]}>
+          {/* Role Selector */}
+          <View style={styles.segmentedControl}>
+            <TouchableOpacity
+              style={[styles.segmentItem, roleTab === "GUEST" && styles.segmentItemActive]}
+              onPress={() => handleSwitchRole("GUEST")}
+              activeOpacity={0.85}
+            >
               <Ionicons
                 name="person-outline"
-                size={18}
-                color={fieldErrors.fullName ? COLORS.dangerRed : COLORS.textMuted}
-                style={styles.inputIcon}
+                size={16}
+                color={roleTab === "GUEST" ? "#FFFFFF" : COLORS.textMuted}
+                style={{ marginRight: 6 }}
               />
-              <TextInput
-                style={styles.input}
-                placeholder={roleTab === "HOST" ? "VD: TS. Nguyễn Văn An" : "VD: Ngô Võ Gia Minh"}
-                placeholderTextColor={COLORS.textSubtle}
-                value={fullName}
-                onChangeText={(text) => {
-                  setFullName(text);
-                  clearFieldError("fullName");
-                }}
-                editable={!isSubmitting}
-              />
-            </View>
-            {fieldErrors.fullName ? (
-              <Text style={styles.inlineError}>{fieldErrors.fullName}</Text>
-            ) : null}
-          </View>
-
-          {/* Email */}
-          <View style={styles.fieldGroup}>
-            <View style={styles.labelRow}>
-              <Text style={styles.label}>
-                {roleTab === "HOST" ? "EMAIL TRƯỜNG (.EDU / .EDU.VN) *" : "EMAIL SINH VIÊN *"}
+              <Text style={[styles.segmentText, roleTab === "GUEST" && styles.segmentTextActive]}>
+                Sinh viên
               </Text>
-              {isHostEmailValid ? (
-                <Text style={styles.validDomainBadge}>✓ Hợp lệ</Text>
-              ) : null}
-            </View>
-            <View style={[styles.inputWrapper, fieldErrors.email ? styles.inputWrapperError : null]}>
+            </TouchableOpacity>
+
+            <TouchableOpacity
+              style={[styles.segmentItem, roleTab === "HOST" && styles.segmentItemActive]}
+              onPress={() => handleSwitchRole("HOST")}
+              activeOpacity={0.85}
+            >
               <Ionicons
-                name="mail-outline"
-                size={18}
-                color={fieldErrors.email ? COLORS.dangerRed : COLORS.textMuted}
-                style={styles.inputIcon}
+                name="school-outline"
+                size={16}
+                color={roleTab === "HOST" ? "#FFFFFF" : COLORS.textMuted}
+                style={{ marginRight: 6 }}
               />
-              <TextInput
-                style={styles.input}
-                placeholder={
-                  roleTab === "HOST" ? "VD: giangvien@hcmut.edu.vn" : "VD: minh.ngo@hcmut.edu.vn"
-                }
-                placeholderTextColor={COLORS.textSubtle}
-                value={email}
-                onChangeText={(text) => {
-                  setEmail(text);
-                  clearFieldError("email");
-                }}
-                autoCapitalize="none"
-                autoCorrect={false}
-                keyboardType="email-address"
-                editable={!isSubmitting}
-              />
-            </View>
-            {fieldErrors.email ? (
-              <Text style={styles.inlineError}>{fieldErrors.email}</Text>
-            ) : null}
+              <Text style={[styles.segmentText, roleTab === "HOST" && styles.segmentTextActive]}>
+                Giảng viên
+              </Text>
+            </TouchableOpacity>
           </View>
 
-          {/* Optional Phone for Host */}
-          {roleTab === "HOST" ? (
+          {/* Main Form Card */}
+          <View style={styles.card}>
+            {formError ? (
+              <View style={styles.errorAlertBox} accessibilityRole="alert">
+                <Ionicons name="alert-circle" size={18} color={COLORS.dangerRed} style={{ marginRight: 8, marginTop: 1 }} />
+                <Text style={styles.errorAlertText}>{formError}</Text>
+              </View>
+            ) : null}
+
+            {/* Full Name */}
             <View style={styles.fieldGroup}>
-              <Text style={styles.label}>SỐ ĐIỆN THOẠI (TÙY CHỌN)</Text>
-              <View style={styles.inputWrapper}>
-                <Ionicons name="call-outline" size={18} color={COLORS.textMuted} style={styles.inputIcon} />
+              <Text style={styles.label}>HỌ VÀ TÊN</Text>
+              <View style={[styles.inputWrapper, fieldErrors.fullName ? styles.inputWrapperError : null]}>
+                <Ionicons
+                  name="person-outline"
+                  size={18}
+                  color={fieldErrors.fullName ? COLORS.dangerRed : COLORS.textMuted}
+                  style={styles.inputIcon}
+                />
                 <TextInput
-                  style={styles.input}
-                  placeholder="VD: 0901234567"
+                  style={[styles.input, webInputReset]}
+                  placeholder={roleTab === "HOST" ? "TS. Nguyễn Văn An" : "Ngô Võ Gia Minh"}
                   placeholderTextColor={COLORS.textSubtle}
-                  value={phone}
-                  onChangeText={setPhone}
-                  keyboardType="phone-pad"
+                  value={fullName}
+                  onChangeText={(text) => {
+                    setFullName(text);
+                    clearFieldError("fullName");
+                  }}
                   editable={!isSubmitting}
                 />
               </View>
+              {fieldErrors.fullName ? (
+                <Text style={styles.inlineError}>{fieldErrors.fullName}</Text>
+              ) : null}
             </View>
-          ) : null}
 
-          {/* Password */}
-          <View style={styles.fieldGroup}>
-            <Text style={styles.label}>MẬT KHẨU (TỐI THIỂU 8 KÝ TỰ) *</Text>
-            <View style={[styles.inputWrapper, fieldErrors.password ? styles.inputWrapperError : null]}>
-              <Ionicons
-                name="lock-closed-outline"
-                size={18}
-                color={fieldErrors.password ? COLORS.dangerRed : COLORS.textMuted}
-                style={styles.inputIcon}
-              />
-              <TextInput
-                style={styles.input}
-                placeholder="Nhập mật khẩu từ 8 ký tự"
-                placeholderTextColor={COLORS.textSubtle}
-                value={password}
-                onChangeText={(text) => {
-                  setPassword(text);
-                  clearFieldError("password");
-                }}
-                secureTextEntry={!showPassword}
-                autoCapitalize="none"
-                autoCorrect={false}
-                editable={!isSubmitting}
-              />
-              <TouchableOpacity
-                onPress={() => setShowPassword((prev) => !prev)}
-                style={styles.eyeButton}
-                hitSlop={10}
-                accessibilityRole="button"
-                accessibilityLabel={showPassword ? "Ẩn mật khẩu" : "Hiện mật khẩu"}
-              >
+            {/* Email */}
+            <View style={styles.fieldGroup}>
+              <Text style={styles.label}>
+                {roleTab === "HOST" ? "EMAIL TRƯỜNG" : "EMAIL SINH VIÊN"}
+              </Text>
+              <View style={[styles.inputWrapper, fieldErrors.email ? styles.inputWrapperError : null]}>
                 <Ionicons
-                  name={showPassword ? "eye-off-outline" : "eye-outline"}
-                  size={20}
-                  color={COLORS.textMuted}
-                />
-              </TouchableOpacity>
-            </View>
-            {fieldErrors.password ? (
-              <Text style={styles.inlineError}>{fieldErrors.password}</Text>
-            ) : null}
-          </View>
-
-          {/* Confirm Password */}
-          <View style={styles.fieldGroup}>
-            <Text style={styles.label}>XÁC NHẬN MẬT KHẨU *</Text>
-            <View
-              style={[
-                styles.inputWrapper,
-                fieldErrors.confirmPassword ? styles.inputWrapperError : null,
-              ]}
-            >
-              <Ionicons
-                name="shield-outline"
-                size={18}
-                color={fieldErrors.confirmPassword ? COLORS.dangerRed : COLORS.textMuted}
-                style={styles.inputIcon}
-              />
-              <TextInput
-                style={styles.input}
-                placeholder="Nhập lại mật khẩu"
-                placeholderTextColor={COLORS.textSubtle}
-                value={confirmPassword}
-                onChangeText={(text) => {
-                  setConfirmPassword(text);
-                  clearFieldError("confirmPassword");
-                }}
-                secureTextEntry={!showConfirmPassword}
-                autoCapitalize="none"
-                autoCorrect={false}
-                editable={!isSubmitting}
-              />
-              <TouchableOpacity
-                onPress={() => setShowConfirmPassword((prev) => !prev)}
-                style={styles.eyeButton}
-                hitSlop={10}
-                accessibilityRole="button"
-                accessibilityLabel={showConfirmPassword ? "Ẩn xác nhận mật khẩu" : "Hiện xác nhận mật khẩu"}
-              >
-                <Ionicons
-                  name={showConfirmPassword ? "eye-off-outline" : "eye-outline"}
-                  size={20}
-                  color={COLORS.textMuted}
-                />
-              </TouchableOpacity>
-            </View>
-            {fieldErrors.confirmPassword ? (
-              <Text style={styles.inlineError}>{fieldErrors.confirmPassword}</Text>
-            ) : null}
-          </View>
-
-          {/* Hardware UUID Auto-Binding Box for Guest */}
-          {roleTab === "GUEST" ? (
-            <View style={styles.deviceCard}>
-              <View style={styles.deviceCardHeader}>
-                <MaterialCommunityIcons
-                  name="cellphone-lock"
+                  name="mail-outline"
                   size={18}
-                  color={COLORS.primaryGreenDark}
-                  style={{ marginRight: 8 }}
+                  color={fieldErrors.email ? COLORS.dangerRed : COLORS.textMuted}
+                  style={styles.inputIcon}
                 />
-                <Text style={styles.deviceCardTitle}>Khóa phần cứng (Hardware UUID)</Text>
-                <View style={styles.deviceReadyBadge}>
-                  <Text style={styles.deviceReadyBadgeText}>Tự động</Text>
+                <TextInput
+                  style={[styles.input, webInputReset]}
+                  placeholder={
+                    roleTab === "HOST" ? "giangvien@hcmut.edu.vn" : "minh.ngo@hcmut.edu.vn"
+                  }
+                  placeholderTextColor={COLORS.textSubtle}
+                  value={email}
+                  onChangeText={(text) => {
+                    setEmail(text);
+                    clearFieldError("email");
+                  }}
+                  autoCapitalize="none"
+                  autoCorrect={false}
+                  keyboardType="email-address"
+                  editable={!isSubmitting}
+                />
+              </View>
+              {fieldErrors.email ? (
+                <Text style={styles.inlineError}>{fieldErrors.email}</Text>
+              ) : null}
+            </View>
+
+            {/* Optional Phone for Host */}
+            {roleTab === "HOST" ? (
+              <View style={styles.fieldGroup}>
+                <Text style={styles.label}>SỐ ĐIỆN THOẠI</Text>
+                <View style={styles.inputWrapper}>
+                  <Ionicons name="call-outline" size={18} color={COLORS.textMuted} style={styles.inputIcon} />
+                  <TextInput
+                    style={[styles.input, webInputReset]}
+                    placeholder="0901234567"
+                    placeholderTextColor={COLORS.textSubtle}
+                    value={phone}
+                    onChangeText={setPhone}
+                    keyboardType="phone-pad"
+                    editable={!isSubmitting}
+                  />
                 </View>
               </View>
+            ) : null}
 
-              {loadingDevice ? (
-                <View style={styles.deviceLoadingRow}>
-                  <ActivityIndicator size="small" color={COLORS.primaryGreenDark} />
-                  <Text style={styles.deviceMetaText}>Đang trích xuất mã định danh thiết bị...</Text>
-                </View>
-              ) : (
-                <View style={styles.deviceMetaGroup}>
-                  <Text style={styles.deviceMetaText}>
-                    Thiết bị: <Text style={styles.deviceMetaBold}>{deviceInfo?.deviceName || "Mobile Device"}</Text> ({deviceInfo?.platform || "ANDROID"})
-                  </Text>
-                  <Text style={styles.deviceMetaText}>
-                    Mã UUID: <Text style={styles.deviceMetaMono}>{deviceInfo ? maskDeviceUuid(deviceInfo.deviceUuid) : "Đang khởi tạo"}</Text>
-                  </Text>
-                </View>
-              )}
+            {/* Password */}
+            <View style={styles.fieldGroup}>
+              <Text style={styles.label}>MẬT KHẨU</Text>
+              <View style={[styles.inputWrapper, fieldErrors.password ? styles.inputWrapperError : null]}>
+                <Ionicons
+                  name="lock-closed-outline"
+                  size={18}
+                  color={fieldErrors.password ? COLORS.dangerRed : COLORS.textMuted}
+                  style={styles.inputIcon}
+                />
+                <TextInput
+                  style={[styles.input, webInputReset]}
+                  placeholder="Tối thiểu 8 ký tự"
+                  placeholderTextColor={COLORS.textSubtle}
+                  value={password}
+                  onChangeText={(text) => {
+                    setPassword(text);
+                    clearFieldError("password");
+                  }}
+                  secureTextEntry={!showPassword}
+                  autoCapitalize="none"
+                  autoCorrect={false}
+                  editable={!isSubmitting}
+                />
+                <TouchableOpacity
+                  onPress={() => setShowPassword((prev) => !prev)}
+                  style={styles.eyeButton}
+                  hitSlop={10}
+                  accessibilityRole="button"
+                  accessibilityLabel={showPassword ? "Ẩn mật khẩu" : "Hiện mật khẩu"}
+                >
+                  <Ionicons
+                    name={showPassword ? "eye-off-outline" : "eye-outline"}
+                    size={20}
+                    color={COLORS.textMuted}
+                  />
+                </TouchableOpacity>
+              </View>
+              {fieldErrors.password ? (
+                <Text style={styles.inlineError}>{fieldErrors.password}</Text>
+              ) : null}
             </View>
-          ) : null}
 
-          {/* Register CTA */}
-          <TouchableOpacity
-            style={[styles.submitButton, (isSubmitting || (roleTab === "GUEST" && loadingDevice)) && styles.submitButtonDisabled]}
-            onPress={() => void handleRegister()}
-            disabled={isSubmitting || (roleTab === "GUEST" && loadingDevice)}
-            activeOpacity={0.88}
-          >
-            {isSubmitting ? (
-              <ActivityIndicator color="#FFFFFF" size="small" />
-            ) : (
-              <>
-                <Text style={styles.submitButtonText}>
-                  {roleTab === "HOST" ? "ĐĂNG KÝ GIẢNG VIÊN" : "ĐĂNG KÝ & LIÊN KẾT THIẾT BỊ"}
-                </Text>
-                <Ionicons name="checkmark-circle-outline" size={18} color={COLORS.primaryGreen} style={{ marginLeft: 8 }} />
-              </>
-            )}
-          </TouchableOpacity>
-        </View>
+            {/* Confirm Password */}
+            <View style={styles.fieldGroup}>
+              <Text style={styles.label}>XÁC NHẬN MẬT KHẨU</Text>
+              <View
+                style={[
+                  styles.inputWrapper,
+                  fieldErrors.confirmPassword ? styles.inputWrapperError : null,
+                ]}
+              >
+                <Ionicons
+                  name="shield-outline"
+                  size={18}
+                  color={fieldErrors.confirmPassword ? COLORS.dangerRed : COLORS.textMuted}
+                  style={styles.inputIcon}
+                />
+                <TextInput
+                  style={[styles.input, webInputReset]}
+                  placeholder="Nhập lại mật khẩu"
+                  placeholderTextColor={COLORS.textSubtle}
+                  value={confirmPassword}
+                  onChangeText={(text) => {
+                    setConfirmPassword(text);
+                    clearFieldError("confirmPassword");
+                  }}
+                  secureTextEntry={!showConfirmPassword}
+                  autoCapitalize="none"
+                  autoCorrect={false}
+                  editable={!isSubmitting}
+                />
+                <TouchableOpacity
+                  onPress={() => setShowConfirmPassword((prev) => !prev)}
+                  style={styles.eyeButton}
+                  hitSlop={10}
+                  accessibilityRole="button"
+                  accessibilityLabel={showConfirmPassword ? "Ẩn xác nhận mật khẩu" : "Hiện xác nhận mật khẩu"}
+                >
+                  <Ionicons
+                    name={showConfirmPassword ? "eye-off-outline" : "eye-outline"}
+                    size={20}
+                    color={COLORS.textMuted}
+                  />
+                </TouchableOpacity>
+              </View>
+              {fieldErrors.confirmPassword ? (
+                <Text style={styles.inlineError}>{fieldErrors.confirmPassword}</Text>
+              ) : null}
+            </View>
 
-        {/* Back to Login */}
-        <View style={styles.footerRow}>
-          <Text style={styles.footerText}>Đã có tài khoản?</Text>
-          <TouchableOpacity onPress={() => router.replace("/(auth)/login")} disabled={isSubmitting}>
-            <Text style={styles.footerLink}>Đăng nhập</Text>
-          </TouchableOpacity>
-        </View>
-      </ScrollView>
-    </KeyboardAvoidingView>
+            {/* Register CTA */}
+            <TouchableOpacity
+              style={[styles.submitButton, (isSubmitting || (roleTab === "GUEST" && loadingDevice)) && styles.submitButtonDisabled]}
+              onPress={() => void handleRegister()}
+              disabled={isSubmitting || (roleTab === "GUEST" && loadingDevice)}
+              activeOpacity={0.88}
+            >
+              {isSubmitting ? (
+                <ActivityIndicator color="#FFFFFF" size="small" />
+              ) : (
+                <Text style={styles.submitButtonText}>Đăng ký</Text>
+              )}
+            </TouchableOpacity>
+          </View>
+
+          {/* Back to Login */}
+          <View style={styles.footerRow}>
+            <Text style={styles.footerText}>Đã có tài khoản?</Text>
+            <TouchableOpacity onPress={() => router.replace("/(auth)/login")} disabled={isSubmitting}>
+              <Text style={styles.footerLink}>Đăng nhập</Text>
+            </TouchableOpacity>
+          </View>
+          </View>
+        </ScrollView>
+      </KeyboardAvoidingView>
+    </SafeAreaView>
   );
 }
+
+const webInputReset: TextStyle | undefined =
+  Platform.OS === "web" ? ({ outlineStyle: "none" } as unknown as TextStyle) : undefined;
 
 const styles = StyleSheet.create({
   screen: {
     flex: 1,
     backgroundColor: COLORS.background,
   },
-  scrollContent: {
-    flexGrow: 1,
-    paddingHorizontal: 20,
-    paddingTop: 52,
-    paddingBottom: 38,
-  },
   topBar: {
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "space-between",
-    marginBottom: 18,
+    paddingHorizontal: 20,
+    paddingTop: 14,
+    paddingBottom: 10,
+  },
+  scrollContent: {
+    flexGrow: 1,
+    justifyContent: "center",
+    paddingHorizontal: 20,
+    paddingTop: 12,
+    paddingBottom: 48,
+  },
+  centerBlock: {
+    width: "100%",
+    maxWidth: 420,
+    alignSelf: "center",
   },
   backButton: {
     width: 40,

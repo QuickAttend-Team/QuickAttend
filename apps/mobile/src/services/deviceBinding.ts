@@ -119,7 +119,7 @@ export async function getHardwareDeviceIdentifier(): Promise<DeviceInfo> {
 
   return {
     deviceUuid: deviceUuid || `unknown-${platform.toLowerCase()}`,
-    deviceName: `${Platform.OS.toUpperCase()} Mobile Device`,
+    deviceName: Platform.OS === "ios" ? "Thiết bị iOS" : "Thiết bị Android",
     platform,
     isEmulatorOrRooted,
     securityCheck,

@@ -45,11 +45,11 @@ export function OfflineBanner({
         >
           {isOfflineMode
             ? pendingCount > 0
-              ? `Đang ngoại tuyến • ${pendingCount} bản ghi chờ đồng bộ`
-              : "Đang mất kết nối mạng — dữ liệu điểm danh sẽ được lưu ngoại tuyến"
+              ? `Ngoại tuyến • ${pendingCount} bản ghi chờ đồng bộ`
+              : "Không có kết nối mạng. Dữ liệu sẽ được lưu ngoại tuyến."
             : isSyncing
-            ? `Đang đồng bộ ${pendingCount} bản ghi lên máy chủ...`
-            : `Có mạng trở lại • ${pendingCount} bản ghi chờ đồng bộ`}
+            ? `Đang đồng bộ ${pendingCount} bản ghi...`
+            : `Đã có mạng • ${pendingCount} bản ghi chờ đồng bộ`}
         </Text>
       </View>
 

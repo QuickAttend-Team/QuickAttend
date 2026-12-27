@@ -140,12 +140,12 @@ export default function QRScannerScreen() {
       if (!loc) {
         setAlertConfig({
           visible: true,
-          title: 'Cần quyền truy cập Vị trí (GPS)',
+          title: 'Thiếu quyền định vị',
           message:
-            'QuickAttend cần quyền định vị GPS để xác thực bạn đang có mặt trong phạm vi lớp học. Vui lòng bật quyền Vị trí trong Cài đặt hệ thống.',
+            'Ứng dụng cần quyền vị trí để xác thực phạm vi phòng học.',
           type: 'warning',
           confirmText: 'Mở Cài đặt',
-          cancelText: 'Để sau',
+          cancelText: 'Đóng',
           onConfirm: () => {
             setAlertConfig((prev) => ({ ...prev, visible: false }));
             void Linking.openSettings();
@@ -252,14 +252,13 @@ export default function QRScannerScreen() {
       setManualCodeModalVisible(false);
 
       if (result.record.status === 'VALID' || result.record.status === 'FLAGGED') {
-        const flaggedSuffix =
-          result.record.status === 'FLAGGED'
-            ? ' (Tín hiệu GPS yếu — đã ghi nhận ở trạng thái cần đối soát).'
-            : '.';
         setAlertConfig({
           visible: true,
-          title: 'Điểm danh thành công!',
-          message: `Đã ghi nhận có mặt tại ${result.session.title} (${result.session.roomName})${flaggedSuffix}`,
+          title: 'Điểm danh thành công',
+          message:
+            result.record.status === 'FLAGGED'
+              ? `Đã ghi nhận có mặt tại ${result.session.title} ở trạng thái cần đối soát.`
+              : `Đã ghi nhận có mặt tại ${result.session.title}.`,
           type: 'success',
           confirmText: 'Hoàn tất',
           onConfirm: () => {
@@ -272,7 +271,7 @@ export default function QRScannerScreen() {
         setAlertConfig({
           visible: true,
           title: 'Điểm danh không hợp lệ',
-          message: result.geofence.reason || 'Không thể xác thực điểm danh cho mã phiên này.',
+          message: 'Không thể xác thực điểm danh cho mã phiên này.',
           type: 'danger',
         });
       }
@@ -354,16 +353,17 @@ export default function QRScannerScreen() {
 
   const translateY = laserAnim.interpolate({
     inputRange: [0, 1],
-    outputRange: [10, 190],
+    outputRange: [12, 240],
   });
 
   return (
     <SafeAreaView
       style={styles['scanner-screen__container_01']}
+      edges={['top']}
       data-component="QRScannerScreen"
       testID="qr-scanner-screen"
     >
-      <StatusBar barStyle="dark-content" backgroundColor="#FFFFFF" />
+      <StatusBar barStyle="dark-content" backgroundColor="#F8FAFC" />
 
       {/* Header Bar */}
       <View style={styles['scanner-header__container_01']}>
@@ -373,7 +373,7 @@ export default function QRScannerScreen() {
           activeOpacity={0.7}
           testID="btn-back"
         >
-          <Ionicons name="arrow-back" size={24} color={COLORS.textDark} />
+          <Ionicons name="arrow-back" size={20} color={COLORS.textDark} />
         </TouchableOpacity>
 
         <Text style={styles['scanner-header__title_01']}>Quét mã QR</Text>
@@ -386,7 +386,7 @@ export default function QRScannerScreen() {
         >
           <Ionicons
             name={torchEnabled ? 'flash' : 'flash-outline'}
-            size={22}
+            size={20}
             color={torchEnabled ? '#EAB308' : COLORS.textDark}
           />
         </TouchableOpacity>
@@ -396,16 +396,6 @@ export default function QRScannerScreen() {
         contentContainerStyle={styles['scanner-scroll__container_01']}
         showsVerticalScrollIndicator={false}
       >
-        {/* Course Info Card */}
-        <View style={styles['scanner-info__card_01']}>
-          <Text style={styles['scanner-info__title_01']}>
-            Quét QR hoặc nhập mã phiên 6 số
-          </Text>
-          <Text style={styles['scanner-info__subtitle_01']}>
-            {user ? `${user.fullName} • ${user.email}` : 'Xác thực GPS & Hardware UUID tự động'}
-          </Text>
-        </View>
-
         {/* Viewfinder Card */}
         <View style={styles['scanner-viewfinder__card_01']}>
           <View style={styles['scanner-viewfinder__box_01']}>
@@ -426,23 +416,23 @@ export default function QRScannerScreen() {
                   onBarcodeScanned={scanned ? undefined : handleBarcodeScanned}
                 />
               ) : cameraPermission && !cameraPermission.granted ? (
-                <View style={{ alignItems: 'center', padding: 8, gap: 8 }}>
+                <View style={{ alignItems: 'center', padding: 12, gap: 10 }}>
                   <Ionicons name="camera-outline" size={32} color={COLORS.textMuted} />
                   <Text
                     style={{
                       fontFamily: FONTS.medium,
-                      fontSize: 12,
+                      fontSize: 13,
                       color: COLORS.textMuted,
                       textAlign: 'center',
                     }}
                   >
-                    Cần quyền Camera để quét mã QR phiên điểm danh
+                    Cần quyền máy ảnh để quét mã QR
                   </Text>
                   <TouchableOpacity
                     style={{
                       backgroundColor: COLORS.cardDark,
-                      paddingHorizontal: 12,
-                      paddingVertical: 7,
+                      paddingHorizontal: 14,
+                      paddingVertical: 8,
                       borderRadius: RADIUS.full,
                     }}
                     onPress={() => {
@@ -454,7 +444,7 @@ export default function QRScannerScreen() {
                     }}
                   >
                     <Text style={{ fontFamily: FONTS.semiBold, fontSize: 12, color: '#FFFFFF' }}>
-                      {cameraPermission.canAskAgain ? 'Cấp quyền Camera' : 'Mở Cài đặt'}
+                      {cameraPermission.canAskAgain ? 'Cấp quyền' : 'Mở Cài đặt'}
                     </Text>
                   </TouchableOpacity>
                 </View>
@@ -474,47 +464,6 @@ export default function QRScannerScreen() {
               <View style={styles['scanner-viewfinder__laser_glow_01']} />
             </Animated.View>
           </View>
-
-          {/* Indicator Dot */}
-          <View style={styles['scanner-viewfinder__dot_01']} />
-        </View>
-
-        {/* Automatic Verification Card */}
-        <View style={styles['scanner-verify__card_01']}>
-          <Text style={styles['scanner-verify__title_01']}>Xác thực tự động</Text>
-          <View style={styles['scanner-verify__divider_01']} />
-
-          {/* Verification Item 1: GPS */}
-          <View style={styles['scanner-verify__row_01']}>
-            <View style={styles['scanner-verify__badge_01']}>
-              <Ionicons name="location-outline" size={20} color={COLORS.primaryGreen} />
-            </View>
-            <View style={styles['scanner-verify__content_01']}>
-              <Text style={styles['scanner-verify__item_title_01']}>Định vị GPS</Text>
-              <Text style={styles['scanner-verify__item_desc_01']}>
-                {liveCoords
-                  ? `Đã định vị (sai số ±${Math.round(liveCoords.accuracy ?? 0)}m)`
-                  : 'Tự động xác thực bán kính phòng học khi điểm danh'}
-              </Text>
-            </View>
-            <Ionicons name="checkmark-circle" size={24} color="#34D399" />
-          </View>
-
-          {/* Verification Item 2: Device */}
-          <View style={styles['scanner-verify__row_02']}>
-            <View style={styles['scanner-verify__badge_02']}>
-              <Ionicons name="phone-portrait-outline" size={20} color={COLORS.primaryGreen} />
-            </View>
-            <View style={styles['scanner-verify__content_02']}>
-              <Text style={styles['scanner-verify__item_title_02']}>Thiết bị hợp lệ</Text>
-              <Text style={styles['scanner-verify__item_desc_02']}>
-                {deviceInfo
-                  ? `${deviceInfo.deviceName} • ${deviceInfo.deviceUuid.slice(0, 8)}•••`
-                  : 'Đang đọc Hardware UUID...'}
-              </Text>
-            </View>
-            <Ionicons name="checkmark-circle" size={24} color="#34D399" />
-          </View>
         </View>
 
         {/* Manual Input Action Button */}
@@ -525,16 +474,21 @@ export default function QRScannerScreen() {
           testID="btn-manual-code"
         >
           <Ionicons name="keypad-outline" size={20} color="#FFFFFF" style={{ marginRight: 8 }} />
-          <Text style={styles['scanner-action__text_01']}>Nhập mã số thủ công</Text>
+          <Text style={styles['scanner-action__text_01']}>Nhập mã thủ công</Text>
         </TouchableOpacity>
       </ScrollView>
 
       {/* Manual Code Input Modal */}
-      <Modal visible={manualCodeModalVisible} transparent animationType="fade">
+      <Modal
+        visible={manualCodeModalVisible}
+        transparent
+        animationType="fade"
+        onRequestClose={() => setManualCodeModalVisible(false)}
+      >
         <View
           style={{
             flex: 1,
-            backgroundColor: 'rgba(0, 0, 0, 0.5)',
+            backgroundColor: 'rgba(15, 23, 42, 0.52)',
             justifyContent: 'center',
             alignItems: 'center',
             padding: 24,
@@ -551,21 +505,22 @@ export default function QRScannerScreen() {
             }}
           >
             <Text style={{ fontFamily: FONTS.bold, fontSize: 18, color: COLORS.textDark }}>
-              Nhập mã phiên điểm danh
+              Nhập mã phiên
             </Text>
             <Text style={{ fontFamily: FONTS.regular, fontSize: 13, color: COLORS.textMuted }}>
-              Nhập mã số phiên hiển thị trên màn hình của giảng viên để điểm danh kèm tọa độ GPS.
+              Nhập mã 6 số hiển thị trên màn hình giảng viên.
             </Text>
             <TextInput
               value={manualCode}
               onChangeText={setManualCode}
-              placeholder="VD: 892401"
+              placeholder="892401"
               placeholderTextColor={COLORS.textSubtle}
               keyboardType="number-pad"
               maxLength={10}
               style={{
                 borderWidth: 1,
-                borderColor: '#CBD5E1',
+                borderColor: COLORS.borderLight,
+                backgroundColor: COLORS.background,
                 borderRadius: RADIUS.md,
                 paddingHorizontal: 14,
                 paddingVertical: 12,
@@ -580,22 +535,24 @@ export default function QRScannerScreen() {
               <TouchableOpacity
                 style={{
                   flex: 1,
-                  backgroundColor: '#F1F5F9',
+                  backgroundColor: COLORS.pillInactiveBg,
                   borderRadius: RADIUS.full,
-                  paddingVertical: 13,
+                  paddingVertical: 14,
                   alignItems: 'center',
                 }}
                 onPress={() => setManualCodeModalVisible(false)}
                 disabled={isSubmitting}
               >
-                <Text style={{ fontFamily: FONTS.semiBold, fontSize: 14, color: '#475569' }}>Hủy</Text>
+                <Text style={{ fontFamily: FONTS.semiBold, fontSize: 14, color: COLORS.pillInactiveText }}>
+                  Hủy
+                </Text>
               </TouchableOpacity>
               <TouchableOpacity
                 style={{
                   flex: 1,
                   backgroundColor: COLORS.cardDark,
                   borderRadius: RADIUS.full,
-                  paddingVertical: 13,
+                  paddingVertical: 14,
                   alignItems: 'center',
                 }}
                 onPress={() => void submitSessionCheckIn(manualCode)}
@@ -635,17 +592,22 @@ const styles = StyleSheet.create({
     backgroundColor: '#F8FAFC',
   },
   'scanner-header__container_01': {
-    height: 52,
+    height: 60,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
     paddingHorizontal: 20,
-    backgroundColor: '#FFFFFF',
-    borderBottomWidth: 1,
-    borderBottomColor: '#F1F5F9',
+    backgroundColor: '#F8FAFC',
   },
   'scanner-header__button_01': {
-    padding: 6,
+    width: 40,
+    height: 40,
+    borderRadius: RADIUS.full,
+    backgroundColor: '#FFFFFF',
+    borderWidth: 1,
+    borderColor: '#E2E8F0',
+    alignItems: 'center',
+    justifyContent: 'center',
   },
   'scanner-header__title_01': {
     fontFamily: FONTS.bold,
@@ -653,7 +615,14 @@ const styles = StyleSheet.create({
     color: COLORS.textDark,
   },
   'scanner-header__button_02': {
-    padding: 6,
+    width: 40,
+    height: 40,
+    borderRadius: RADIUS.full,
+    backgroundColor: '#FFFFFF',
+    borderWidth: 1,
+    borderColor: '#E2E8F0',
+    alignItems: 'center',
+    justifyContent: 'center',
   },
   'scanner-scroll__container_01': {
     paddingHorizontal: 20,
@@ -703,8 +672,8 @@ const styles = StyleSheet.create({
     elevation: 2,
   },
   'scanner-viewfinder__box_01': {
-    width: 240,
-    height: 240,
+    width: 280,
+    height: 280,
     alignItems: 'center',
     justifyContent: 'center',
     position: 'relative',
@@ -744,13 +713,14 @@ const styles = StyleSheet.create({
     borderBottomRightRadius: 18,
   },
   'scanner-viewfinder__qr_box_01': {
-    width: 170,
-    height: 170,
+    width: 248,
+    height: 248,
     backgroundColor: '#F1F5F9',
     borderRadius: 20,
-    padding: 16,
+    padding: 8,
     alignItems: 'center',
     justifyContent: 'center',
+    overflow: 'hidden',
   },
   'scanner-viewfinder__laser_01': {
     position: 'absolute',
